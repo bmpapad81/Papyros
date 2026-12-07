@@ -1,0 +1,67 @@
+# Φτιάχνει το πακέτο για το Microsoft Store (.msix). Ξεκινά μόνο χειροκίνητα:
+# Actions → Microsoft Store package → Run workflow.
+# Χρειάζεται τρεις μεταβλητές (Settings → Secrets and variables → Actions → Variables),
+# με τις τιμές από το Partner Center → Product identity:
+#   MSIX_IDENTITY_NAME, MSIX_PUBLISHER, MSIX_PUBLISHER_DISPLAY_NAME
+# Το .msix δεν είναι υπογεγραμμένο: το υπογράφει η Microsoft όταν ανέβει στο Store.
+name: Microsoft Store package
+
+on:
+  workflow_dispatch:
+
+jobs:
+  msix:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Έλεγχος ρυθμίσεων
+        shell: pwsh
+        run: |
+          if (-not "${{ vars.MSIX_IDENTITY_NAME }}" -or -not "${{ vars.MSIX_PUBLISHER }}" -or -not "${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}") {
+            Write-Error "Λείπουν οι μεταβλητές MSIX_IDENTITY_NAME / MSIX_PUBLISHER / MSIX_PUBLISHER_DISPLAY_NAME"
+            exit 1
+          }
+
+      - name: Εξαρτήσεις
+        run: npm ci
+
+      - name: Λήψη Neutralino
+        run: npx neu update
+
+      - name: Build (έκδοση Store)
+        shell: pwsh
+        env:
+          PAPYROS_STORE: '1'
+        run: |
+          node build.mjs
+          npx neu build --embed-resources
+
+      - name: Πακέτο MSIX
+        shell: pwsh
+        run: |
+          $v = node -p "require('./package.json').version"
+          New-Item -ItemType Directory -Force -Path msix, release | Out-Null
+          Copy-Item dist\Papyros\Papyros-win_x64.exe msix\Papyros.exe
+          Copy-Item -Recurse build\msix\Assets msix\Assets
+          Copy-Item LICENSE.txt msix\LICENSE.txt
+          node scripts/notices.mjs | Out-File -Encoding utf8 msix\THIRD_PARTY_NOTICES.txt
+          $m = Get-Content -Raw -Encoding utf8 build\msix\AppxManifest.xml
+          $m = $m.Replace('{{IDENTITY_NAME}}', '${{ vars.MSIX_IDENTITY_NAME }}')
+          $m = $m.Replace('{{PUBLISHER}}', '${{ vars.MSIX_PUBLISHER }}')
+          $m = $m.Replace('{{PUBLISHER_DISPLAY_NAME}}', '${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}')
+          $m = $m.Replace('{{VERSION}}', "$v.0")
+          [IO.File]::WriteAllText("$PWD\msix\AppxManifest.xml", $m, (New-Object Text.UTF8Encoding $false))
+          $mk = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          & $mk.FullName pack /d msix /p "release\Papyros-$v.msix" /o
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Papyros-msix
+          path: release/*.msix

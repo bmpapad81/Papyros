@@ -1,0 +1,54 @@
+{
+  "$schema": "https://raw.githubusercontent.com/neutralinojs/neutralinojs/main/schemas/neutralino.config.schema.json",
+  "applicationId": "gr.papyros.app",
+  "applicationName": "Papyros",
+  "author": "Babis-Marios Papadopoulos (bmousis)",
+  "description": "Papyros PDF",
+  "copyright": "© 2026 Babis-Marios Papadopoulos (bmousis)",
+  "version": "1.6.0",
+  "defaultMode": "window",
+  "documentRoot": "/renderer/",
+  "url": "/index.html",
+  "enableServer": true,
+  "enableNativeAPI": true,
+  "tokenSecurity": "one-time",
+  "logging": {
+    "enabled": false,
+    "writeToLogFile": false
+  },
+  "dataLocation": "system",
+  "storageLocation": "system",
+  "nativeAllowList": [
+    "clipboard.*",
+    "app.*",
+    "os.*",
+    "filesystem.*",
+    "window.*",
+    "events.*",
+    "storage.*",
+    "computer.*"
+  ],
+  "globalVariables": {},
+  "modes": {
+    "window": {
+      "title": "Papyros",
+      "width": 1280,
+      "height": 820,
+      "minWidth": 760,
+      "minHeight": 500,
+      "center": true,
+      "maximize": true,
+      "icon": "/renderer/icon.png",
+      "enableInspector": false,
+      "exitProcessOnClose": false,
+      "resizable": true
+    }
+  },
+  "cli": {
+    "binaryName": "Papyros",
+    "resourcesPath": "/renderer/",
+    "extensionsPath": "/extensions/",
+    "binaryVersion": "6.11.0",
+    "clientVersion": "6.11.0"
+  }
+}

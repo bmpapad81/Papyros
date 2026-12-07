@@ -1,0 +1,64 @@
+# Χτίζει τον εγκαταστάτη και δημιουργεί την έκδοση (Release) με το .exe και το .sha256.
+# Ξεκινά με δύο τρόπους:
+#   1. Από τη σελίδα του GitHub: Actions → Release → Run workflow
+#   2. Ανεβάζοντας tag της μορφής v1.2.3
+# Η έκδοση παίρνεται από το package.json.
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Έκδοση
+        id: ver
+        run: |
+          PKG=$(node -p "require('./package.json').version")
+          echo "version=$PKG" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME#v}" != "$PKG" ]; then
+            echo "::error::Το tag (${GITHUB_REF_NAME}) δεν ταιριάζει με την έκδοση του package.json ($PKG)."
+            exit 1
+          fi
+
+      - name: Εγκατάσταση NSIS
+        run: sudo apt-get update && sudo apt-get install -y nsis
+
+      - name: Εξαρτήσεις
+        run: npm ci
+
+      - name: Λήψη Neutralino
+        run: npx neu update
+
+      - name: Build
+        run: npm run dist
+
+      - name: Υπογραφή ενημέρωσης
+        env:
+          PAPYROS_UPDATE_KEY: ${{ secrets.PAPYROS_UPDATE_KEY }}
+        run: node scripts/sign-update.mjs
+
+      - name: Ανάρτηση έκδοσης
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Papyros ${{ steps.ver.outputs.version }}
+          generate_release_notes: true
+          files: |
+            release/Papyros-*-Setup.exe
+            release/Papyros-*-Setup.exe.sha256
+            release/Papyros-*-Setup.exe.sig

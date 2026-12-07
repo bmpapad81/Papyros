@@ -1,0 +1,25 @@
+# Εξαρτήσεις και αρχεία που παράγονται από το build
+node_modules/
+dist/
+release/
+bin/
+.tmp/
+*.log
+
+# Αντιγράφονται/παράγονται από το build.mjs
+renderer/app.js
+renderer/pdf.worker.min.mjs
+renderer/cmaps/
+renderer/standard_fonts/
+renderer/ocr/
+renderer/pdfium/
+renderer/hb/
+
+# Windows / editors
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+installer/license.generated.txt
+installer/notices.generated.txt
