@@ -118,14 +118,17 @@ export async function loadSource(bytes, name, askPassword) {
     standardFontDataUrl: './standard_fonts/',
     wasmUrl: './wasm/',
   });
-  let password;
+  let password, cancelled = false;
   task.onPassword = async (update, reason) => {
     const pw = askPassword ? await askPassword(name, reason === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD) : null;
-    if (pw == null) { task.destroy(); return; }
+    if (pw == null) { cancelled = true; task.destroy(); return; }
     password = pw;
     update(pw);
   };
-  const pdf = await task.promise;
+  const pdf = await task.promise.catch(e => {
+    if (cancelled) { const c = new Error('Ακυρώθηκε'); c.cancelled = true; throw c; }
+    throw e;
+  });
   const proxies = [];
   for (let i = 1; i <= pdf.numPages; i++) proxies.push(await pdf.getPage(i));
   let libOk = true, encrypted = false;
