@@ -17,6 +17,8 @@ RequestExecutionLevel user
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPID}"
 !define WV2GUID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
+!include "FileFunc.nsh"
+
 Name "${APPNAME}"
 OutFile "..\release\${APPNAME}-${VERSION}-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\${APPNAME}"
@@ -201,8 +203,13 @@ Section "Install"
 SectionEnd
 
 ; Μετά την εγκατάσταση (και την αθόρυβη ενημέρωση) το πρόγραμμα ανοίγει αμέσως
+; (με /NORUN — αθόρυβη ενημέρωση στο κλείσιμο — δεν ξανανοίγει)
 Function .onInstSuccess
-  Exec '"$INSTDIR\${EXENAME}"'
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/NORUN" $1
+  IfErrors 0 +2
+    Exec '"$INSTDIR\${EXENAME}"'
 FunctionEnd
 
 Section "Uninstall"
