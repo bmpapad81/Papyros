@@ -48,7 +48,13 @@ export function modal({ title, body, buttons = [{ label: 'OK', value: true, prim
     const bodyEl = box.querySelector('.modal-body');
     if (typeof body === 'string') bodyEl.innerHTML = body; else if (body) bodyEl.appendChild(body);
     const foot = box.querySelector('.modal-foot');
-    const close = v => { back.remove(); document.removeEventListener('keydown', onKey, true); resolve(v); };
+    // αν τρέχει το «Άνοιγμα…» (busy), κρύβεται όσο είναι ανοιχτό το παράθυρο, αλλιώς σκεπάζει τα κουμπιά
+    busyEl?.classList.add('hidden');
+    const close = v => {
+      back.remove(); document.removeEventListener('keydown', onKey, true);
+      if (!document.querySelector('.modal-back')) busyEl?.classList.remove('hidden');
+      resolve(v);
+    };
     const api = { el: box, close };
     for (const b of buttons) {
       const btn = document.createElement('button');

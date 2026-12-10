@@ -122,7 +122,7 @@ async function sourcesFromFiles(files) {
   for (const f of files) {
     if (extOf(f.name) === 'pdf' || (!IMG_EXT.includes(extOf(f.name)) && looksPdf(f.data))) {
       try { out.push(await loadSource(f.data, f.name, askPassword)); }
-      catch (e) { toast(`Δεν ήταν δυνατό το άνοιγμα του «${f.name}»: ${e?.message || e}`, 'error', 6000); }
+      catch (e) { if (!e?.cancelled) toast(`Δεν ήταν δυνατό το άνοιγμα του «${f.name}»: ${e?.message || e}`, 'error', 6000); }
     }
   }
   if (imgs.length) {
