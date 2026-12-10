@@ -182,6 +182,13 @@ const EN = {
   'Αποθηκεύτηκε': 'Saved', 'Εικόνες σε PDF ': 'Images to PDF', 'Δεν ήταν δυνατή η ανάγνωση της εικόνας': 'Couldn’t read the image',
   'Η ανάγνωση φωναχτά δεν υποστηρίζεται σε αυτόν τον υπολογιστή': 'Read aloud isn’t supported on this computer', 'Τι θέλεις να κάνεις με': 'What do you want to do with',
   'Έλεγχος για ενημερώσεις…': 'Check for updates…', 'Νέα έκδοση διαθέσιμη': 'New version available', 'Εγκατάσταση τώρα': 'Install now', 'Αργότερα': 'Later', 'Παράλειψη αυτής': 'Skip this version', 'Άνοιγμα σελίδας': 'Open page', 'Αποθετήριο GitHub': 'GitHub repository', 'Αυτόματος έλεγχος για νέα έκδοση (μία φορά την ημέρα)': 'Check for new versions automatically (once a day)', 'Στυλ εικονιδίων': 'Icon style',
+  'Εμφάνιση…': 'Appearance…', 'Στυλ εικονιδίων…': 'Icon styles…', 'Όπως τα Windows': 'Same as Windows', 'Ενημερώσεις…': 'Updates…', 'Ενημερώσεις': 'Updates',
+  'Έλεγχος για ενημερώσεις τώρα': 'Check for updates now', 'Όλες οι ρυθμίσεις…': 'All settings…', 'Κλασικό Papyros': 'Classic Papyros', 'Γυάλινο': 'Glass', 'Συμπαγές': 'Compact', 'Μαλακό': 'Soft',
+  'Φωτεινό / σκοτεινό': 'Light / dark', 'Εικονίδια': 'Icons', 'Ταιριαστά με την εμφάνιση': 'Matching the appearance', 'Επιλεγμένο': 'Selected', 'Έλεγχος τώρα': 'Check now',
+  'Να με ρωτάει (προτείνεται)': 'Ask me (recommended)', 'Αθόρυβα, στο κλείσιμο του προγράμματος': 'Silently, when the program closes', 'Μόνο όταν το ζητήσω εγώ': 'Only when I ask',
+  'Ισχύει για όλες τις επόμενες ενημερώσεις.': 'Applies to all future updates.', 'Όταν βγαίνει νέα έκδοση:': 'When a new version is released:', 'Όταν βγαίνει νέα έκδοση': 'When a new version is released',
+  'Να με ρωτάει': 'Ask me', 'Αθόρυβα, στο κλείσιμο': 'Silently, on close', 'Μόνο όταν το ζητήσω': 'Only when I ask', 'Τι νέο έχει': 'What’s new',
+  'Κατέβηκε και ελέγχθηκε. Θα εγκατασταθεί αυτόματα όταν κλείσεις το Papyros.': 'Downloaded and verified. It will be installed automatically when you close Papyros.',
   'Φωτεινό ': 'Light', 'Πλήρης οθόνη ': 'Full screen', 'Space (κράτημα)': 'Space (hold)', 'σελ.': 'p.',
 };
 const RULES = [

@@ -19,7 +19,8 @@ import {
   cropRequest, clearCrop, compareDialog, presentation, readAloud, isReading, settingsDialog,
 } from './doctools.js';
 import { applyLang, tr } from './i18n.js';
-import { checkForUpdates, APP_VERSION, IS_STORE } from './updater.js';
+import { checkForUpdates, installPendingOnExit, updatesDialog, APP_VERSION, IS_STORE } from './updater.js';
+import { applyAppearance, appearanceDialog, iconStylesDialog } from './appearance.js';
 import { firstRun, openDefaultApps, welcomeDialog } from './firstrun.js';
 import { aboutDialog, licenseDialog } from './about.js';
 import { linkRequest, fieldRequest, searchRedactDialog, backgroundDialog } from './extras.js';
@@ -272,6 +273,7 @@ async function confirmCloseWindow() {
     if (r === 'save') { if (!(await save(false))) return; }
     else if (r !== 'discard') return;
   }
+  await installPendingOnExit(); // αθόρυβη ενημέρωση, αν υπάρχει έτοιμη
   Win.exit();
 }
 
@@ -884,7 +886,7 @@ const MENUS = [
     ['Αποθήκευση', 'save', 'Ctrl+S'], ['Αποθήκευση ως…', 'save-as', 'Ctrl+Shift+S'], null,
     ['Συνένωση αρχείων…', 'combine'], ['Σάρωση από φωτογραφίες…', 'scan-photos'], ['Εικόνες σε PDF…', 'images-to-pdf'], null,
     ['Εκτύπωση…', 'print', 'Ctrl+P'], ['Ιδιότητες εγγράφου…', 'properties', 'Ctrl+D'], null,
-    ['Ρυθμίσεις…', 'settings', 'Ctrl+,'], ['Κλείσιμο εγγράφου', 'close-doc', 'Ctrl+W'], ['Κλείσιμο των άλλων καρτελών', 'close-others'], ['Έξοδος', 'quit'],
+    ['Κλείσιμο εγγράφου', 'close-doc', 'Ctrl+W'], ['Κλείσιμο των άλλων καρτελών', 'close-others'], ['Έξοδος', 'quit'],
   ]],
   ['Επεξεργασία', [
     ['Αναίρεση', 'undo', 'Ctrl+Z'], ['Επανάληψη', 'redo', 'Ctrl+Y'], null,
@@ -916,6 +918,13 @@ const MENUS = [
     ['Προετοιμασία φόρμας (πεδίο)', 'tool:field', 'F'], ['Αυτόματος εντοπισμός πεδίων', 'detect-fields'], null,
     ['Μέτρηση απόστασης', 'tool:measure', 'Y'], ['Μέτρηση περιμέτρου', 'tool:perimeter'], ['Μέτρηση εμβαδού', 'tool:area'], ['Σύνοψη σχολίων…', 'comments-summary'], null,
     ['Προστασία με κωδικό…', 'security'], ['Αφαίρεση κωδικού', 'remove-password'], ['Μαύρισμα (redaction)', 'tool:redact', 'X'], ['Βρες και μαύρισε…', 'search-redact'], ['Αφαίρεση κρυφών στοιχείων', 'sanitize'],
+  ]],
+  ['Ρυθμίσεις', [
+    ['Εμφάνιση…', 'appearance'], ['Στυλ εικονιδίων…', 'icon-styles'], null,
+    ['Φωτεινό', 'theme:light'], ['Σκοτεινό', 'theme:dark'], ['Όπως τα Windows', 'theme:system'], null,
+    ['Ενημερώσεις…', 'updates'], ...(IS_STORE ? [] : [['Έλεγχος για ενημερώσεις τώρα', 'check-updates']]), null,
+    ['Ελληνικά', 'lang:el'], ['English', 'lang:en'], ['Ορισμός ως προεπιλογή για PDF…', 'default-pdf'], null,
+    ['Όλες οι ρυθμίσεις…', 'settings', 'Ctrl+,'],
   ]],
   ['Βοήθεια', [['Συντομεύσεις πληκτρολογίου', 'shortcuts', '?'], ['Ορισμός ως προεπιλογή για PDF…', 'default-pdf'], ...(IS_STORE ? [] : [['Έλεγχος για ενημερώσεις…', 'check-updates']]), ['Άδεια χρήσης', 'license'], ['Σχετικά', 'about']]],
 ];
@@ -994,7 +1003,13 @@ function buildMenubar() {
   const show = (i, btn) => {
     const m = $('#mb-menu');
     const items = MENUS[i][1];
-    m.innerHTML = items.map((it, k) => it ? `<button data-k="${k}"><span>${tr(it[0])}</span><kbd>${it[2] || ''}</kbd></button>` : '<hr>').join('');
+    const hasChk = items.some(it => it && menuCheck(it[1]) !== undefined);
+    m.innerHTML = items.map((it, k) => {
+      if (!it) return '<hr>';
+      const c = menuCheck(it[1]);
+      const mark = hasChk ? `<i class="mchk">${c ? '✓' : ''}</i>` : '';
+      return `<button data-k="${k}"><span>${mark}${tr(it[0])}</span><kbd>${it[2] || ''}</kbd></button>`;
+    }).join('');
     m.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { closeMb(); cmd(items[+b.dataset.k][1]); }));
     const r = btn.getBoundingClientRect();
     m.style.left = r.left + 'px'; m.style.top = r.bottom + 2 + 'px';
@@ -1221,6 +1236,11 @@ async function cmd(c) {
     case 'find': openSearch(); break;
     case 'toggle-sidebar': $('#app').classList.toggle('no-sidebar'); setTimeout(applyFit, 50); break;
     case 'theme': toggleTheme(); break;
+    case 'theme:light': case 'theme:dark': case 'theme:system': kv.set('theme', c.slice(6)); applyTheme(c.slice(6)); break;
+    case 'lang:el': case 'lang:en': kv.set('lang', c.slice(5)); emit('lang'); break;
+    case 'appearance': appearanceDialog(applyTheme); break;
+    case 'icon-styles': iconStylesDialog(); break;
+    case 'updates': updatesDialog(); break;
     case 'night': setReading(document.body.dataset.reading === 'night' ? '' : 'night', kv); break;
     case 'shortcuts': showShortcuts(); break;
     case 'about': aboutDialog({ onCheckUpdates: IS_STORE ? null : () => cmd('check-updates') }); break;
@@ -1269,6 +1289,13 @@ function wireSearch() {
   const opt = (id, key) => $(id)?.addEventListener('click', e => { S.searchOpts = { ...(S.searchOpts || {}), [key]: !(S.searchOpts || {})[key] }; e.currentTarget.classList.toggle('on', S.searchOpts[key]); if (inp.value.trim()) go(); });
   opt('#search-case', 'case'); opt('#search-word', 'word');
   on(w => { if (w === 'search' && S.search) $('#search-count').textContent = `${S.search.index + 1} / ${S.search.results.length}`; });
+}
+
+// σημάδι ✓ στα μενού (θέμα, γλώσσα)
+function menuCheck(c) {
+  if (c.startsWith('theme:')) return (kv.get('theme') || 'system') === c.slice(6);
+  if (c.startsWith('lang:')) return (kv.get('lang') || 'el') === c.slice(5);
+  return undefined;
 }
 
 // ---------- Θέμα ----------
@@ -1448,7 +1475,8 @@ async function fallbackPaste() {
 // ---------- Εκκίνηση ----------
 function init() {
   if (!kv.get('iconStyleV2')) { kv.set('iconStyle', 'brand'); kv.set('iconStyleV2', '1'); }
-  setIconStyle(kv.get('iconStyle') || 'brand');
+  applyAppearance();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if ((kv.get('theme') || 'system') === 'system') applyTheme('system'); });
   applyTheme(kv.get('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   buildToolbar();
   buildMenubar();

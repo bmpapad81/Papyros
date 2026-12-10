@@ -5,8 +5,8 @@ import { extractLines } from './save.js';
 import { annSvg } from './viewer.js';
 import { marksFor } from './marks.js';
 import { kv, Win } from './platform.js';
-import { ICON_STYLES, ico, setIconStyle } from './icons.js';
-import { updateRepo, APP_VERSION, IS_STORE } from './updater.js';
+import { appearanceDialog, iconStylesDialog } from './appearance.js';
+import { updateRepo, updateMode, setUpdateMode, APP_VERSION, IS_STORE } from './updater.js';
 import { openDefaultApps } from './firstrun.js';
 
 const $ = (root, s) => root.querySelector(s);
@@ -395,13 +395,12 @@ export async function settingsDialog(applyTheme) {
   const body = `<div class="form-grid">
     <label>Θέμα <select id="theme"><option value="system">Όπως το σύστημα</option><option value="light">Φωτεινό</option><option value="dark">Σκοτεινό</option></select></label>
     <label>Γλώσσα / Language <select id="lang"><option value="el">Ελληνικά</option><option value="en">English</option></select></label>
-    <label>Στυλ εικονιδίων <select id="istyle">${ICON_STYLES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
-    <div class="istyle-preview" id="ipv"></div>
+    <div class="row"><button class="btn" id="open-look">Εμφάνιση…</button><button class="btn" id="open-icons">Στυλ εικονιδίων…</button></div>
     <label>Αρχική προβολή <select id="fit"><option value="width">Προσαρμογή στο πλάτος</option><option value="page">Ολόκληρη σελίδα</option><option value="100">100%</option></select></label>
     <label>Κατάληξη συμπιεσμένου αρχείου <input class="input" id="suffix" value="${escapeXml(cur.suffix)}" placeholder="(καμία – αντικατάσταση)"></label>
     <label class="chk-row"><input type="checkbox" id="thumbs" ${cur.thumbs ? 'checked' : ''}> Εμφάνιση πλαϊνής στήλης κατά την εκκίνηση</label>
     <h4>Ενημερώσεις (έκδοση ${APP_VERSION})</h4>
-    ${IS_STORE ? '<p class="muted">Οι ενημερώσεις γίνονται αυτόματα από το Microsoft Store.</p>' : `<label class="chk-row"><input type="checkbox" id="autoupd" ${kv.get('autoUpdate') !== '0' ? 'checked' : ''}> Αυτόματος έλεγχος για νέα έκδοση (μία φορά την ημέρα)</label>
+    ${IS_STORE ? '<p class="muted">Οι ενημερώσεις γίνονται αυτόματα από το Microsoft Store.</p>' : `<label>Όταν βγαίνει νέα έκδοση <select id="updmode"><option value="ask">Να με ρωτάει</option><option value="silent">Αθόρυβα, στο κλείσιμο</option><option value="manual">Μόνο όταν το ζητήσω</option></select></label>
     <label>Αποθετήριο GitHub <input class="input" id="repo" value="${escapeXml(updateRepo())}" placeholder="χρήστης/papyros"></label>`}
     <div class="row"><button class="btn" id="def-pdf">Ορισμός ως προεπιλογή για PDF…</button></div>
     <div class="row"><button class="btn" id="clr-recent">Καθαρισμός πρόσφατων</button><button class="btn" id="clr-sigs">Διαγραφή αποθηκευμένων υπογραφών</button></div>
@@ -410,18 +409,18 @@ export async function settingsDialog(applyTheme) {
     title: 'Ρυθμίσεις', body, width: 520,
     onOpen: api => {
       $(api.el, '#theme').value = cur.theme; $(api.el, '#lang').value = cur.lang; $(api.el, '#fit').value = cur.fit;
-      $(api.el, '#istyle').value = kv.get('iconStyle') || 'squircle';
-      const pv = () => { const prev = kv.get('iconStyle') || 'squircle'; setIconStyle($(api.el, '#istyle').value); $(api.el, '#ipv').innerHTML = ['FolderOpen', 'Save', 'Printer', 'Undo2', 'MousePointer2', 'Type', 'Highlighter', 'PenLine', 'Square', 'Eraser', 'Signature', 'Stamp', 'Search', 'Trash2'].map(n => ico(n, 22)).join(''); setIconStyle(prev); };
-      $(api.el, '#istyle').addEventListener('change', pv); pv();
+      if ($(api.el, '#updmode')) $(api.el, '#updmode').value = updateMode();
+      $(api.el, '#open-look').onclick = () => { api.close(null); setTimeout(() => appearanceDialog(applyTheme), 0); };
+      $(api.el, '#open-icons').onclick = () => { api.close(null); setTimeout(() => iconStylesDialog(), 0); };
       $(api.el, '#def-pdf').onclick = () => openDefaultApps();
       $(api.el, '#clr-recent').onclick = () => { kv.setJSON('recent', []); toast('Τα πρόσφατα καθαρίστηκαν', 'ok'); };
       $(api.el, '#clr-sigs').onclick = () => { kv.setJSON('signatures', []); toast('Οι υπογραφές διαγράφηκαν', 'ok'); };
     },
-    buttons: [{ label: 'Άκυρο', value: null }, { label: 'Αποθήκευση', primary: true, value: api => ({ autoupd: $(api.el, '#autoupd') ? $(api.el, '#autoupd').checked : true, repo: $(api.el, '#repo') ? val(api.el, '#repo').trim() : '', istyle: val(api.el, '#istyle'), theme: val(api.el, '#theme'), lang: val(api.el, '#lang'), fit: val(api.el, '#fit'), suffix: val(api.el, '#suffix'), thumbs: $(api.el, '#thumbs').checked }) }],
+    buttons: [{ label: 'Άκυρο', value: null }, { label: 'Αποθήκευση', primary: true, value: api => ({ updmode: $(api.el, '#updmode') ? val(api.el, '#updmode') : null, repo: $(api.el, '#repo') ? val(api.el, '#repo').trim() : '', theme: val(api.el, '#theme'), lang: val(api.el, '#lang'), fit: val(api.el, '#fit'), suffix: val(api.el, '#suffix'), thumbs: $(api.el, '#thumbs').checked }) }],
   });
   if (!r) return;
-  kv.set('iconStyle', r.istyle); setIconStyle(r.istyle);
-  kv.set('autoUpdate', r.autoupd ? '1' : '0'); if (r.repo) kv.set('updateRepo', r.repo);
+  if (r.updmode) setUpdateMode(r.updmode);
+  if (r.repo) kv.set('updateRepo', r.repo);
   kv.set('theme', r.theme); kv.set('lang', r.lang); kv.set('defaultFit', r.fit); kv.set('compressSuffix', r.suffix); kv.set('showSidebar', r.thumbs ? '1' : '0');
   applyTheme(r.theme);
   emit('lang');
