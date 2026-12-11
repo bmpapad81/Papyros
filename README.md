@@ -5,6 +5,7 @@
 Δωρεάν πρόγραμμα για Windows 10 / 11. Όλη η δουλειά γίνεται στον υπολογιστή σου: τα έγγραφα δεν ανεβαίνουν πουθενά.</p>
 
 <p align="center"><a href="../../releases/latest"><b>⬇ Λήψη της τελευταίας έκδοσης</b></a></p>
+<p align="center">Για κινητό και tablet: <a href="https://github.com/bmpapad81/papyros-android"><b>Papyros για Android</b></a></p>
 
 ---
 
@@ -54,7 +55,7 @@ bmpapad81@gmail.com. Για θέματα ασφαλείας δες το [SECURIT
 ---
 
 ### English
-**Papyros** is a free PDF reader and editor for Windows 10/11: read, annotate, sign, edit text and images, organize pages and convert to Word, Excel or PowerPoint. Everything runs on your computer; your documents are never uploaded. Download the installer from [Releases](../../releases/latest). If SmartScreen warns about an unrecognized app, choose *More info → Run anyway*. Updates are signed (Ed25519) and are installed only after you confirm. Free to use, all rights reserved, © 2026 Babis-Marios Papadopoulos (bmousis), bmpapad81@gmail.com.
+**Papyros** is a free PDF reader and editor for Windows 10/11: read, annotate, sign, edit text and images, organize pages and convert to Word, Excel or PowerPoint. Everything runs on your computer; your documents are never uploaded. Download the installer from [Releases](../../releases/latest). If SmartScreen warns about an unrecognized app, choose *More info → Run anyway*. Updates are signed (Ed25519) and are installed only after you confirm. For phones and tablets, see [Papyros for Android](https://github.com/bmpapad81/papyros-android). Free to use, all rights reserved, © 2026 Babis-Marios Papadopoulos (bmousis), bmpapad81@gmail.com.
 
 <details><summary>Για προγραμματιστές</summary>
 
