@@ -46,7 +46,7 @@ export async function propertiesDialog(fileSize) {
   const ver = (head.match(/%PDF-(\d\.\d)/) || [])[1] || '?';
   const vp = viewportOf(S.pages[S.current], 1);
   const mm = v => Math.round(v * 25.4 / 72);
-  const fmtD = d => d ? d.toLocaleString('el-GR') : '—';
+  const fmtD = d => d ? d.toLocaleString('el-GR', __ANDROID__ ? { hourCycle: 'h23' } : undefined) : '—';  // Android: 24ωρη ώρα
   const body = `<div class="props-grid">
     <label>Τίτλος <input class="input" id="m-title" value="${escapeXml(m.title || '')}"></label>
     <label>Συγγραφέας <input class="input" id="m-author" value="${escapeXml(m.author || '')}"></label>
