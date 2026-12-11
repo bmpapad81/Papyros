@@ -9,7 +9,7 @@ const repo = process.env.PAPYROS_REPO || process.env.GITHUB_REPOSITORY || '';
 await esbuild.build({
   entryPoints: ['src/app.js'], bundle: true, format: 'esm', outfile: path.join(out, 'app.js'),
   target: 'chrome120', minify: true, sourcemap: false, legalComments: 'none',
-  define: { 'process.env.NODE_ENV': '"production"', __APP_VERSION__: JSON.stringify(pkg.version), __UPDATE_REPO__: JSON.stringify(repo), __STORE__: JSON.stringify(process.env.PAPYROS_STORE === '1') },
+  define: { 'process.env.NODE_ENV': '"production"', __APP_VERSION__: JSON.stringify(pkg.version), __UPDATE_REPO__: JSON.stringify(repo), __STORE__: JSON.stringify(process.env.PAPYROS_STORE === '1'), __ANDROID__: 'false' },
   logLevel: 'warning',
   loader: { '.txt': 'text' },
   alias: { 'pdf-lib': '@cantoo/pdf-lib' },

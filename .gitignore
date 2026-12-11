@@ -15,6 +15,9 @@ renderer/ocr/
 renderer/pdfium/
 renderer/hb/
 
+# Android: παράγεται από το scripts/android-web.mjs
+www-android/
+
 # Windows / editors
 Thumbs.db
 desktop.ini
