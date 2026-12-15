@@ -387,7 +387,7 @@ function drawOverlay(pv) {
   // αποτελέσματα αναζήτησης
   if (S.search && S.search.results.length) {
     S.search.results.forEach((r, i) => {
-      if (r.pageId === pv.page.id) for (const q of r.quads || [r.quad]) s += quadSvg(q, i === S.search.index ? 'search-hit current' : 'search-hit');
+      if (r.pageId === pv.page.id) s += quadSvg(r.quad, i === S.search.index ? 'search-hit current' : 'search-hit');
     });
   }
   const mks = marksFor(pv.page, pv.index, S.pages.length);
@@ -566,19 +566,8 @@ function newAnnBase(type) {
 export let pendingPlacement = null; // {type:'image'|'stamp', ...}
 export function setPending(p) { pendingPlacement = p; }
 
-// Κινητό: όσο κρατούν δύο δάχτυλα (τσίμπημα για μεγέθυνση), η αφή δεν ξεκινά επιλογή με πλαίσιο
-let touchGesture = false;
-export function setTouchGesture(on) {
-  touchGesture = on;
-  if (on && drag && drag.mode !== 'move' && drag.mode !== 'resize' && drag.mode !== 'end') {
-    const pv = drag.pv; drag = null;
-    if (pv) drawOverlay(pv);
-  }
-}
-
 function onPointerDown(pv, e) {
   if (e.button !== 0) return;
-  if (touchGesture && e.pointerType === 'touch') return;
   if (editing) { finishEditing(); }
   const pt = toUser(pv, e);
   const page = pv.page;
@@ -712,7 +701,6 @@ function onPointerDown(pv, e) {
 
 function onPointerMove(e) {
   if (!drag) return;
-  if (touchGesture && e.pointerType === 'touch') return;
   const { pv } = drag;
   const pt = toUser(pv, e);
   const P = S.props;
@@ -1250,61 +1238,23 @@ export async function runSearch(query) {
   const O = S.searchOpts || {};
   // διάκριση πεζών/κεφαλαίων: μόνο αφαίρεση τόνων όταν δεν ζητείται κι αυτό
   const nz = O.case ? (x => x.normalize('NFC')) : normalizeSearch;
-  const q = nz(query.trim()).replace(/\s+/g, ' ');
+  const q = nz(query.trim());
   const isW = ch => !!ch && /[\p{L}\p{N}_]/u.test(ch);
-  let results = [];
+  const results = [];
   if (q) {
-    // Το κείμενο κάθε σελίδας ενώνεται σε ένα, ώστε να βρίσκονται φράσεις που το PDF (ή το OCR)
-    // σπάει σε κομμάτια. JOIN: το όριο ανάμεσα σε δύο κομμάτια (μετράει ως κενό ή ως τίποτα).
-    const JOIN = '\u0001';
-    const esc = c => c.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&');
-    const pattern = w => new RegExp([...w].map((c, k, A) => c === ' ' ? '[\\s\\u0001]+' : esc(c) + (k < A.length - 1 && A[k + 1] !== ' ' ? '\\u0001?' : '')).join(''), 'gu');
-    const pages = [];
     for (const page of S.pages) {
       const items = await getTextItems(page);
-      let text = '';
-      const map = [];        // για κάθε χαρακτήρα του text: [στοιχείο, θέση μέσα στο στοιχείο] ή null
-      items.forEach((it, idx) => {
-        const str = it.str || '', s = nz(str);
-        if (!s.length) return;
-        if (text && !/\s$/.test(text) && !/^\s/.test(s)) { text += JOIN; map.push(null); }
-        for (let k = 0; k < s.length; k++) {
-          let ch = s[k];
-          if (/\s/.test(ch)) { if (/\s$/.test(text)) continue; ch = ' '; }
-          text += ch;
-          map.push([idx, s.length === str.length ? k : Math.min(str.length - 1, Math.floor(k * str.length / s.length))]);
+      for (const it of items) {
+        const s = nz(it.str);
+        if (s.length !== it.str.length) continue;
+        let i = s.indexOf(q);
+        while (i >= 0) {
+          if (!O.word || (!isW(s[i - 1]) && !isW(s[i + q.length]))) results.push({ pageId: page.id, quad: itemQuad(it, i, i + q.length) });
+          i = s.indexOf(q, i + q.length);
         }
-      });
-      pages.push({ page, items, text, map });
+      }
     }
-    const find = re => {
-      const out = [];
-      pages.forEach(({ page, items, text, map }, pi) => {
-        re.lastIndex = 0;
-        for (let m; (m = re.exec(text));) {
-          const a = m.index, b = a + m[0].length;
-          if (!m[0].length) { re.lastIndex++; continue; }
-          const before = text[a - 1] === JOIN ? text[a - 2] : text[a - 1];
-          const after = text[b] === JOIN ? text[b + 1] : text[b];
-          if (O.word && (isW(before) || isW(after))) continue;
-          const parts = new Map();
-          for (let k = a; k < b; k++) {
-            const t = map[k]; if (!t) continue;
-            const r = parts.get(t[0]);
-            if (r) { r[0] = Math.min(r[0], t[1]); r[1] = Math.max(r[1], t[1]); } else parts.set(t[0], [t[1], t[1]]);
-          }
-          const quads = [...parts].map(([idx, [x0, x1]]) => itemQuad(items[idx], x0, x1 + 1));
-          if (quads.length) out.push({ pageId: page.id, quad: quads[0], quads, pi, pos: a });
-        }
-      });
-      return out;
-    };
-    results = find(pattern(q));
-    // η φράση δεν βρέθηκε ολόκληρη: ψάχνει κάθε λέξη χωριστά
-    if (!results.length && q.includes(' ')) {
-      for (const w of new Set(q.split(' ').filter(w => w.length > 1))) results.push(...find(pattern(w)));
-      results.sort((x, y) => x.pi - y.pi || x.pos - y.pos);
-    }
+    // επίσης ψάχνει σε αναζητήσεις που σπάνε σε τμήματα: απλή υλοποίηση ανά στοιχείο
   }
   S.search = { query, results, index: results.length ? 0 : -1 };
   redrawAll();

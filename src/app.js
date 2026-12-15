@@ -1271,11 +1271,7 @@ function showShortcuts() {
 function openSearch() {
   if (!S.pages.length) return;
   $('#searchbar').classList.remove('hidden');
-  const inp = $('#search-input');
-  inp.focus();
-  // Android: το κείμενο μένει και ο κέρσορας πάει στο τέλος (με «επιλογή όλων» το επόμενο πλήκτρο το έσβηνε)
-  if (__ANDROID__) { const n = inp.value.length; inp.setSelectionRange?.(n, n); } else inp.select();
-  if (inp.value.trim() && !S.search) inp.dispatchEvent(new Event('input'));
+  $('#search-input').focus(); $('#search-input').select();
 }
 function closeSearch() { $('#searchbar').classList.add('hidden'); clearSearch(); $('#search-count').textContent = ''; }
 let searchTimer;
