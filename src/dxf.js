@@ -498,10 +498,11 @@ function palette(R) {
   }
   // κάθε εικονοστοιχείο → κοντινότερο χρώμα (255: κανένα, π.χ. γράμματα και άκρες)
   const lab = new Uint8Array(N).fill(255), cnt = new Float64Array(pal.length);
+  const pr = pal.map(p => p.c[0]), pg = pal.map(p => p.c[1]), pb = pal.map(p => p.c[2]), K = pal.length;
   for (let i = 0; i < N; i++) {
-    const j = i * 4, c = [rgba[j], rgba[j + 1], rgba[j + 2]];
-    let best = 255, bd = 34;
-    for (let k = 0; k < pal.length; k++) { const d = cdist(pal[k].c, c); if (d < bd) { bd = d; best = k; } }
+    const j = i * 4, r = rgba[j], g = rgba[j + 1], b = rgba[j + 2];
+    let best = 255, bd = 34 * 34;
+    for (let k = 0; k < K; k++) { const dr = pr[k] - r, dg = pg[k] - g, db = pb[k] - b, d = dr * dr + dg * dg + db * db; if (d < bd) { bd = d; best = k; } }
     lab[i] = best; if (best < 255) cnt[best]++;
   }
   pal.forEach((p, k) => { p.share = cnt[k] / N; });
@@ -529,13 +530,20 @@ async function traceMap(R, opts) {
   const minArea = Math.round(N * (0.0002 + opts.clean * 0.002));
   const eps = 0.5 + (1 - opts.detail) * 2.6;
   const ents = [], layers = [];
+  // οι μάσκες ανά χρώμα δεν εξαρτώνται από τις ρυθμίσεις: φτιάχνονται μία φορά
+  const masks = R.mapMasks || (R.mapMasks = []);
   for (let k = 1; k < colors.length; k++) {
     const col = colors[k]; if (col.share < 0.004) continue;
-    let m = new Uint8Array(N);
-    for (let i = 0; i < N; i++) m[i] = lab[i] === k ? 1 : 0;
-    // κλείσιμο: γεμίζουν τα κείμενα πάνω στους δρόμους · άνοιγμα: φεύγουν γράμματα, εικονίδια, λεπτές άκρες
-    m = boxMorph(boxMorph(m, W, H, r, true), W, H, r, false);
-    m = boxMorph(boxMorph(m, W, H, r, false), W, H, r, true);
+    if (!masks[k]) {
+      let m = new Uint8Array(N);
+      for (let i = 0; i < N; i++) m[i] = lab[i] === k ? 1 : 0;
+      // κλείσιμο: γεμίζουν τα κείμενα πάνω στους δρόμους · άνοιγμα: φεύγουν γράμματα, εικονίδια, λεπτές άκρες
+      m = boxMorph(boxMorph(m, W, H, r, true), W, H, r, false);
+      m = boxMorph(boxMorph(m, W, H, r, false), W, H, r, true);
+      masks[k] = m;
+      await tick();
+    }
+    const m = masks[k].slice();
     cleanSmall(m, W, H, minArea);
     const raw = openAtBorder(traceOutline(m, W, H), W, H);
     const h = hexOf(col.c), name = `MAP_${layers.length + 1}_${h.slice(1).toUpperCase()}`;
