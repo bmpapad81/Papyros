@@ -1,6 +1,6 @@
 // Οθόνες για τα σχέδια DXF: «Εικόνα σε DXF» και «PDF σε DXF».
 // Ίδιες σε υπολογιστή (παράθυρο) και κινητό (πλήρης οθόνη, με «Πίσω»).
-import { loadRaster, traceImage, traceToDxf, entsSvgPath, entsCount, entsBox, pdfPageVectors, vectorsToDxf } from './dxf.js';
+import { loadRaster, traceImage, traceToDxf, entsSvgPath, entsCount, entsBox, pdfPageVectors, vectorsToDxf, looksLikeMap } from './dxf.js';
 
 const SVG = {
   close: '<path d="M6 6l12 12M18 6L6 18"/>', back: '<path d="M15 18l-6-6 6-6"/>',
@@ -9,6 +9,7 @@ const SVG = {
   save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
   share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', fit: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+  ruler: '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>', img: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>',
 };
 const I = (n, s = 20, w = 1.9) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG[n]}</svg>`;
@@ -40,6 +41,8 @@ const CSS = `
 .dxd-cad svg.pv{position:absolute;inset:0;width:100%;height:100%}
 .dxd-cad.mix .ln{stroke:#5FE0CC}
 .dxd-seg{position:absolute;top:10px;left:10px;display:flex;background:#0E1216cc;border-radius:20px;padding:3px;z-index:2}
+.dxd-cad,.dxd-seg button,.dxd-zm button{-webkit-user-select:none;user-select:none}
+.dxd-cad.measure{cursor:crosshair}
 .dxd-seg button{border:0;background:none;padding:6px 14px;border-radius:17px;font:inherit;font-size:13px;color:#B7C2CC;cursor:pointer}
 .dxd-seg button.on{background:#fff;color:#141A1F;font-weight:600}
 .dxd-zm{position:absolute;right:10px;top:10px;display:flex;gap:4px;z-index:2}
@@ -64,7 +67,10 @@ html[data-theme="dark"] .dxd-q.good{background:#183A2A;color:#9BE3BC} html[data-
 .dxd-cb input{width:18px;height:18px;accent-color:var(--dx-a);margin:0}
 .dxd-scale{display:flex;gap:8px;align-items:center}
 .dxd-scale input,.dxd-scale select{height:42px;border:1px solid var(--dx-ln);border-radius:10px;background:var(--dx-card);color:inherit;padding:0 12px;font:inherit;font-size:15px;min-width:0}
-.dxd-scale input{flex:1}.dxd-scale select{width:92px}
+.dxd-scale input{flex:1}.dxd-scale.need input{border-color:#D9822B;box-shadow:0 0 0 3px #D9822B33}
+.dxd-meas{margin-top:10px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--dx-a) 8%,var(--dx-card));border:1px solid var(--dx-ln);font-size:13px;line-height:1.45}
+.dxd-meas .dxd-scale{margin-top:8px}.dxd-meas .dxd-btn{height:42px}
+.dxd-link{border:0;background:none;color:var(--dx-a);font:inherit;font-size:13.5px;font-weight:600;padding:8px 0 0;cursor:pointer;display:inline-flex;gap:6px;align-items:center}.dxd-scale select{width:92px}
 .dxd-hint{font-size:12px;color:var(--dx-mu);margin-top:6px;line-height:1.45}
 .dxd-stats{font-size:12.5px;color:var(--dx-mu)}
 .dxd .mob{display:none}
@@ -136,7 +142,7 @@ function viewer(host, W, H) {
 }
 const cadHtml = (seg = true) => `<div class="dxd-cad">${seg ? `<div class="dxd-seg"><button data-v="img">Εικόνα</button><button data-v="dxf" class="on">DXF</button><button data-v="mix">Μαζί</button></div>` : ''}
   <div class="dxd-zm"><button data-zout aria-label="Σμίκρυνση">${I('minus', 18)}</button><button data-zin aria-label="Μεγέθυνση">${I('plus', 18)}</button><button data-zfit aria-label="Όλο το σχέδιο">${I('fit', 18)}</button></div>
-  <svg class="pv" xmlns="http://www.w3.org/2000/svg"><image class="im" preserveAspectRatio="none" opacity="1" style="display:none"/><path class="ln" fill="none" stroke="#E6EDF2" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/><g class="tx" fill="#9FB3C2"></g></svg>
+  <svg class="pv" xmlns="http://www.w3.org/2000/svg"><image class="im" preserveAspectRatio="none" opacity="1" style="display:none"/><path class="ln" fill="none" stroke="#E6EDF2" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/><g class="tx" fill="#9FB3C2"></g><g class="ms" stroke="#FFB547" fill="#FFB547" stroke-width="2" vector-effect="non-scaling-stroke"></g></svg>
   <div class="dxd-busy" hidden>Υπολογισμός…</div></div>`;
 
 async function saveOrShare(env, name, bytes, how) {
@@ -153,9 +159,10 @@ const NOTE = `${I('info', 16)}Το DXF ανοίγει σε AutoCAD, LibreCAD, Br
 // Εικόνα σε DXF
 // =====================================================================
 const KINDS = {
-  plan: { label: 'Σχέδιο / κάτοψη', mode: 'center', detail: 0.55, clean: 0.4, straight: true, arcs: true },
-  logo: { label: 'Λογότυπο / σχήμα', mode: 'outline', detail: 0.8, clean: 0.2, straight: false, arcs: true },
-  hand: { label: 'Χειρόγραφο', mode: 'center', detail: 0.5, clean: 0.5, straight: false, arcs: false },
+  plan: { label: 'Σχέδιο / κάτοψη', mode: 'center', detail: 0.55, clean: 0.4, straight: true, arcs: true, noText: true, unit: 'm' },
+  map: { label: 'Χάρτης / σκαρίφημα', mode: 'outline', detail: 0.6, clean: 0.3, straight: false, arcs: false, noText: true, unit: 'm' },
+  logo: { label: 'Λογότυπο / σχήμα', mode: 'outline', detail: 0.8, clean: 0.2, straight: false, arcs: true, noText: false, unit: 'mm' },
+  hand: { label: 'Χειρόγραφο', mode: 'center', detail: 0.5, clean: 0.5, straight: false, arcs: false, noText: false, unit: 'mm' },
 };
 export async function imageToDxf(env, src) {
   let file = src;
@@ -170,21 +177,33 @@ export async function imageToDxf(env, src) {
   catch (e) { env.toast?.('Δεν ήταν δυνατό να διαβαστεί η εικόνα: ' + (e?.message || e), 'error'); return; }
   finally { env.busy?.(null); }
   const name = file.name || 'σχέδιο.jpg';
-  const o = { kind: 'plan', ...KINDS.plan, width: 0, unit: 'mm' };
+  const mapLike = looksLikeMap(R);
+  const startKind = mapLike ? 'map' : 'plan';
+  // κλίμακα: perPx = μονάδες ανά εικονοστοιχείο της εικόνας. Δεν μπαίνει τιμή μόνη της:
+  // πριν έμπαινε το πλάτος σε εικονοστοιχεία ως mm, και το σχέδιο έβγαινε λάθος κατά 100 φορές.
+  // scaleBy: 'width' (γράφτηκε το συνολικό πλάτος) ή 'measure' (μέτρηση με δύο σημεία)
+  const o = { kind: startKind, ...KINDS[startKind], perPx: 0, width: 0, scaleBy: '' };
   const side = `
     <div class="dxd-lbl">Τι δείχνει η εικόνα;</div>
-    <div class="dxd-chips">${Object.entries(KINDS).map(([k, v]) => `<button data-kind="${k}" class="${k === 'plan' ? 'on' : ''}">${k === 'plan' ? I('check', 15, 2.4) : ''}${v.label}</button>`).join('')}</div>
+    <div class="dxd-chips">${Object.entries(KINDS).map(([k, v]) => `<button data-kind="${k}">${v.label}</button>`).join('')}</div>
+    <div data-lines>
     <div class="dxd-lbl">Γραμμές</div>
     <button class="dxd-rad on" data-mode="center"><i></i><span><b>Μία γραμμή στο κέντρο</b><small>Για AutoCAD και σχέδια. Κάθε τοίχος γίνεται μία γραμμή.</small></span></button>
     <button class="dxd-rad" data-mode="outline"><i></i><span><b>Περίγραμμα</b><small>Για κοπή, laser, CNC και καθαρά γράμματα. Γραμμή γύρω από κάθε σχήμα.</small></span></button>
+    </div>
+    <div class="dxd-hint" data-maphint hidden>Κάθε χρώμα του χάρτη (δρόμοι, κτίρια, πράσινο) γίνεται περίγραμμα σε δικό του επίπεδο. Τα ονόματα των δρόμων και τα εικονίδια δεν μπαίνουν.</div>
     <div class="dxd-lbl">Καθαρότητα</div>
     <label class="dxd-sl"><span class="t">Λεπτομέρεια<span data-dl></span></span><input type="range" min="0" max="1" step="0.05" data-detail></label>
     <label class="dxd-sl"><span class="t">Αφαίρεση μικρών σημαδιών<span data-cl></span></span><input type="range" min="0" max="1" step="0.05" data-clean></label>
+    <label class="dxd-cb" data-notext-row><input type="checkbox" data-notext>Χωρίς κείμενα και αριθμούς</label>
     <label class="dxd-cb"><input type="checkbox" data-straight>Ίσιωμα γραμμών που είναι σχεδόν ευθείες</label>
-    <label class="dxd-cb"><input type="checkbox" data-arcs>Αναγνώριση κύκλων και τόξων</label>
+    <label class="dxd-cb" data-arcs-row><input type="checkbox" data-arcs>Αναγνώριση κύκλων και τόξων</label>
     <div class="dxd-lbl">Κλίμακα</div>
-    <div class="dxd-scale"><input type="number" inputmode="decimal" min="0" step="any" data-width aria-label="Πλάτος σχεδίου"><select data-unit aria-label="Μονάδα"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select></div>
-    <div class="dxd-hint">Το πραγματικό πλάτος όλου του σχεδίου. Αν ξέρεις μια διάσταση (π.χ. 12 m), γράψ’ την εδώ για σωστή κλίμακα.</div>`;
+    <div class="dxd-scale" data-scalerow><input type="number" inputmode="decimal" min="0" step="any" data-width placeholder="Πλάτος, π.χ. 12" aria-label="Πραγματικό πλάτος όλου του σχεδίου"><select data-unit aria-label="Μονάδα"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select></div>
+    <div class="dxd-hint">Γράψε το πραγματικό πλάτος όλου του σχεδίου. Αν ξέρεις μόνο μια απόσταση (π.χ. μια διάσταση 12 m ή το «1 μ» ενός χάρτη), μέτρησέ τη με δύο σημεία.</div>
+    <button class="dxd-link" data-measure>${I('ruler', 16)}Μέτρηση με δύο σημεία</button>
+    <div class="dxd-meas" data-meas hidden><span data-mtxt></span>
+      <div class="dxd-scale" data-mrow hidden><input type="number" inputmode="decimal" min="0" step="any" data-mdist placeholder="Απόσταση" aria-label="Πραγματική απόσταση"><span data-munit></span><button class="dxd-btn" data-mok>Εφαρμογή</button></div></div>`;
   const foot = `<span class="note">${NOTE}</span>
     ${env.share ? `<button class="dxd-btn mob" data-share>${I('share', 18)}Κοινοποίηση</button>` : ''}
     <button class="dxd-btn desk" data-x>Ακύρωση</button><button class="dxd-btn p" data-save>${I('save', 18)}Αποθήκευση DXF</button>`;
@@ -206,12 +225,24 @@ export async function imageToDxf(env, src) {
   const sync = () => {
     el.querySelectorAll('[data-kind]').forEach(b => { b.classList.toggle('on', b.dataset.kind === o.kind); b.innerHTML = (b.dataset.kind === o.kind ? I('check', 15, 2.4) : '') + KINDS[b.dataset.kind].label; });
     el.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === o.mode));
+    const isMap = o.kind === 'map';
+    $('[data-lines]').hidden = isMap; $('[data-maphint]').hidden = !isMap;
+    $('[data-notext-row]').hidden = isMap; $('[data-arcs-row]').hidden = isMap;
     $('[data-detail]').value = o.detail; $('[data-clean]').value = o.clean;
     $('[data-dl]').textContent = o.detail < 0.35 ? 'Λίγη' : o.detail > 0.7 ? 'Πολλή' : 'Κανονική';
     $('[data-cl]').textContent = o.clean < 0.25 ? 'Λίγη' : o.clean > 0.65 ? 'Πολλή' : 'Μέτρια';
-    $('[data-straight]').checked = o.straight; $('[data-arcs]').checked = o.arcs;
+    $('[data-straight]').checked = o.straight; $('[data-arcs]').checked = o.arcs; $('[data-notext]').checked = o.noText;
+    $('[data-unit]').value = o.unit; $('[data-munit]').textContent = o.unit;
   };
   sync();
+  const fmt = v => String(Math.round(v * 1000) / 1000);
+  // η κλίμακα ακολουθεί το σχέδιο όταν αλλάζουν οι ρυθμίσεις (αλλάζουν τα όρια του σχεδίου)
+  const syncScale = () => {
+    if (!result?.ents.length) return;
+    const bw = entsBox(result.ents).w || 1;
+    if (o.scaleBy === 'width' && o.width > 0) o.perPx = o.width / bw;
+    else if (o.scaleBy === 'measure' && o.perPx > 0) { o.width = o.perPx * bw; $('[data-width]').value = fmt(o.width); }
+  };
   const cache = {};
   let result = null, runId = 0, timer = 0;
   const run = () => {
@@ -224,30 +255,93 @@ export async function imageToDxf(env, src) {
         if (id !== runId) return;
         result = r;
         $('svg .ln').setAttribute('d', entsSvgPath(r.ents));
-        if (!o.width) { const b = entsBox(r.ents); o.width = Math.round(b.w); $('[data-width]').value = o.width; }
+        syncScale();
         const c = entsCount(r.ents);
         const parts = [`${nf(c.poly)} γραμμές`]; if (c.arc) parts.push(`${nf(c.arc)} τόξα`); if (c.circle) parts.push(`${nf(c.circle)} κύκλοι`);
         const q = r.quality, box = $('[data-q]');
+        const useMap = mapLike && o.kind !== 'map' ? `<div class="acts"><button class="dxd-btn" data-usemap>${I('check', 16, 2.2)}Μοιάζει με χάρτη: χρήση «Χάρτης / σκαρίφημα»</button></div>` : '';
         box.className = 'dxd-q ' + q.level;
-        if (q.level === 'good') box.innerHTML = `${I('check', 20, 2.2)}<div><b>Καθαρό σχέδιο · αναμένεται καλό αποτέλεσμα</b>${parts.join(' · ')}</div>`;
-        else if (q.level === 'fair') box.innerHTML = `${I('warn', 20)}<div><b>Η εικόνα έχει σκιές ή πολλές λεπτομέρειες</b>${parts.join(' · ')}. Δες την προεπισκόπηση πριν την αποθήκευση· αν χρειάζεται, ανέβασε την «Αφαίρεση μικρών σημαδιών».</div>`;
+        if (q.why === 'map') box.innerHTML = `${I('check', 20, 2.2)}<div><b>Χάρτης · ${nf(q.layers.length)} ${q.layers.length === 1 ? 'επίπεδο' : 'επίπεδα'} ανά χρώμα</b>${parts.join(' · ')}. Τα κείμενα και τα εικονίδια δεν μπαίνουν στο DXF.</div>`;
+        else if (q.level === 'good') box.innerHTML = `${I('check', 20, 2.2)}<div><b>Καθαρό σχέδιο · αναμένεται καλό αποτέλεσμα</b>${parts.join(' · ')}${q.textRemoved ? ` · ${nf(q.textRemoved)} γράμματα/αριθμοί δεν μπήκαν` : ''}${useMap}</div>`;
+        else if (q.level === 'fair' && q.why === 'small') box.innerHTML = `${I('warn', 20)}<div><b>Η εικόνα έχει πολλά μικρά σχήματα (κείμενα, εικονίδια)</b>${parts.join(' · ')}. Δες την προεπισκόπηση πριν την αποθήκευση· αν χρειάζεται, ανέβασε την «Αφαίρεση μικρών σημαδιών».${useMap}</div>`;
+        else if (q.level === 'fair') box.innerHTML = `${I('warn', 20)}<div><b>Η εικόνα έχει σκιές ή γκρι περιοχές</b>${parts.join(' · ')}. Δες την προεπισκόπηση πριν την αποθήκευση· αν χρειάζεται, ανέβασε την «Αφαίρεση μικρών σημαδιών».${useMap}</div>`;
         else box.innerHTML = `${I('warn', 20)}<div><b>Η εικόνα μοιάζει με φωτογραφία</b>Το DXF θα έχει ${nf(r.ents.length)} μικρά κομμάτια και δεν θα είναι καθαρό σχέδιο. Καλύτερα: σχέδιο σε λευκό χαρτί, με καλό φως, χωρίς σκιές.<div class="acts"><button class="dxd-btn" data-other>${I('img', 16)}Άλλη εικόνα</button></div></div>`;
         box.querySelector('[data-other]')?.addEventListener('click', () => { close(); imageToDxf(env); });
+        box.querySelector('[data-usemap]')?.addEventListener('click', () => setKind('map'));
       } catch (e) { console.error(e); env.toast?.('Σφάλμα στη μετατροπή: ' + (e?.message || e), 'error'); }
       finally { if (id === runId) $('.dxd-busy').hidden = true; }
     }, 180);
   };
-  el.querySelectorAll('[data-kind]').forEach(b => b.addEventListener('click', () => { Object.assign(o, KINDS[b.dataset.kind], { kind: b.dataset.kind }); sync(); run(); }));
+  const setKind = k => {
+    const unit = o.unit;
+    Object.assign(o, KINDS[k], { kind: k });
+    if (o.scaleBy) o.unit = unit; // η κλίμακα που έδωσε ο χρήστης δεν αλλάζει μονάδα
+    sync(); run();
+  };
+  el.querySelectorAll('[data-kind]').forEach(b => b.addEventListener('click', () => setKind(b.dataset.kind)));
   el.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { o.mode = b.dataset.mode; sync(); run(); }));
   $('[data-detail]').addEventListener('input', e => { o.detail = +e.target.value; sync(); run(); });
   $('[data-clean]').addEventListener('input', e => { o.clean = +e.target.value; sync(); run(); });
   $('[data-straight]').addEventListener('change', e => { o.straight = e.target.checked; run(); });
   $('[data-arcs]').addEventListener('change', e => { o.arcs = e.target.checked; run(); });
-  $('[data-width]').addEventListener('input', e => { o.width = Math.max(0, +e.target.value || 0); });
-  $('[data-unit]').addEventListener('change', e => { o.unit = e.target.value; });
+  $('[data-notext]').addEventListener('change', e => { o.noText = e.target.checked; run(); });
+  $('[data-width]').addEventListener('input', e => {
+    o.width = Math.max(0, +e.target.value || 0);
+    o.scaleBy = o.width > 0 ? 'width' : ''; if (!o.width) o.perPx = 0;
+    $('[data-scalerow]').classList.remove('need');
+    syncScale();
+  });
+  $('[data-unit]').addEventListener('change', e => { o.unit = e.target.value; $('[data-munit]').textContent = o.unit; });
+
+  // ---- μέτρηση με δύο σημεία ----
+  const cad = $('.dxd-cad'), ms = $('svg .ms');
+  let meas = null; // { pts: [[x,y],…] } σε εικονοστοιχεία της εικόνας
+  const toImg = (cx, cy) => { const svg = $('svg.pv'), pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return [q.x, q.y]; };
+  const drawMeas = () => {
+    const P = meas?.pts || [], k = ($('svg.pv').viewBox.baseVal?.width || R.W) / (cad.clientWidth || 1);
+    ms.innerHTML = P.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="${5 * k}" stroke="none"/>`).join('') + (P.length === 2 ? `<line x1="${P[0][0]}" y1="${P[0][1]}" x2="${P[1][0]}" y2="${P[1][1]}"/>` : '');
+  };
+  const endMeas = () => { meas = null; cad.classList.remove('measure'); ms.innerHTML = ''; $('[data-meas]').hidden = true; $('[data-mrow]').hidden = true; };
+  $('[data-measure]').addEventListener('click', () => {
+    if (view === 'dxf') { view = 'mix'; showView(); }
+    meas = { pts: [] }; cad.classList.add('measure'); drawMeas();
+    $('[data-meas]').hidden = false; $('[data-mrow]').hidden = true;
+    $('[data-mtxt]').textContent = 'Πάτησε στην προεπισκόπηση την αρχή και μετά το τέλος μιας απόστασης που ξέρεις.';
+  });
+  let down = null;
+  cad.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+  cad.addEventListener('pointerup', e => {
+    if (!meas || !down || e.target.closest('button')) return;
+    if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return; // ήταν μετακίνηση, όχι πάτημα
+    if (meas.pts.length === 2) meas.pts = [];
+    meas.pts.push(toImg(e.clientX, e.clientY)); drawMeas();
+    if (meas.pts.length === 2) {
+      $('[data-mtxt]').textContent = 'Πόσο είναι στην πραγματικότητα η απόσταση ανάμεσα στα δύο σημεία;';
+      $('[data-mrow]').hidden = false; $('[data-munit]').textContent = o.unit; $('[data-mdist]').focus();
+    } else $('[data-mtxt]').textContent = 'Τώρα πάτησε το τέλος της απόστασης.';
+  });
+  const applyMeas = () => {
+    const d = +$('[data-mdist]').value || 0, P = meas?.pts;
+    if (!(d > 0) || P?.length !== 2) { $('[data-mdist]').focus(); return; }
+    const px = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]);
+    if (px < 3) { env.toast?.('Τα δύο σημεία είναι πολύ κοντά. Δοκίμασε ξανά.', 'warn'); meas.pts = []; drawMeas(); return; }
+    o.perPx = d / px; o.scaleBy = 'measure';
+    $('[data-scalerow]').classList.remove('need');
+    syncScale(); endMeas();
+    env.toast?.(`Κλίμακα: πλάτος σχεδίου ${nf(o.width)} ${o.unit}`, 'ok');
+  };
+  $('[data-mok]').addEventListener('click', applyMeas);
+  $('[data-mdist]').addEventListener('keydown', e => { if (e.key === 'Enter') applyMeas(); });
+
   const out = async how => {
     if (!result?.ents.length) { env.toast?.('Δεν βρέθηκαν γραμμές στην εικόνα', 'warn'); return; }
-    const w = traceToDxf(result.ents, o.width || entsBox(result.ents).w);
+    syncScale();
+    if (!(o.perPx > 0)) {
+      $('[data-scalerow]').classList.add('need'); $('[data-width]').focus();
+      env.toast?.('Δώσε πρώτα την κλίμακα: το πραγματικό πλάτος του σχεδίου ή μια μέτρηση με δύο σημεία', 'warn');
+      return;
+    }
+    const w = traceToDxf(result.ents, o.perPx * entsBox(result.ents).w);
     try { if (await saveOrShare(env, baseName(name) + '.dxf', w.toBytes(), how)) close(); }
     catch (e) { env.toast?.('Σφάλμα: ' + (e?.message || e), 'error'); }
   };
