@@ -5,7 +5,7 @@
   "author": "Babis-Marios Papadopoulos (bmousis)",
   "description": "Papyros PDF",
   "copyright": "© 2026 Babis-Marios Papadopoulos (bmousis)",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "defaultMode": "window",
   "documentRoot": "/renderer/",
   "url": "/index.html",
