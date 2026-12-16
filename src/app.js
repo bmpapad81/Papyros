@@ -177,6 +177,21 @@ async function openFiles(files, { replace = true } = {}) {
   } finally { busy(null); }
 }
 
+// Κάθε έγγραφο σε δική του καρτέλα, όπως στους browser. Οι εικόνες μαζί γίνονται ένα PDF.
+// Αν το αρχείο είναι ήδη ανοιχτό, πηγαίνει στην καρτέλα του.
+const samePath = (a, b) => !!a && !!b && a.replace(/\//g, '\\').toLowerCase() === b.replace(/\//g, '\\').toLowerCase();
+async function openInTabs(files) {
+  if (!files?.length) return;
+  const imgs = files.filter(f => IMG_EXT.includes(extOf(f.name)));
+  for (const f of files.filter(f => !IMG_EXT.includes(extOf(f.name)))) {
+    stashActive();
+    const same = f.path && tabs.find(t => samePath((t.id === tabState.active ? S : (t.doc || {})).filePath, f.path));
+    if (same) { await switchTab(same.id); toast(tr('Ήδη ανοιχτό σε καρτέλα') + ': ' + f.name, 'info'); continue; }
+    await openFiles([f]);
+  }
+  if (imgs.length) await openFiles(imgs);
+}
+
 async function insertFiles(files, at) {
   if (!files || !files.length) return;
   busy('Εισαγωγή…');
@@ -307,7 +322,7 @@ async function recentDialog() {
   if (pick === 'clear') { kv.setJSON('recent', []); return; }
   if (!pick) return;
   const it = r[pick - 1];
-  try { const f = await IO.readPath(it.path); await openFiles([f]); }
+  try { const f = await IO.readPath(it.path); await openInTabs([f]); }
   catch { toast('Το αρχείο δεν βρέθηκε', 'error'); kv.setJSON('recent', recent().filter(x => x.path !== it.path)); }
 }
 function organizerCtx() {
@@ -894,54 +909,62 @@ async function replaceImage() {
 }
 
 // ---------- Μενού εφαρμογής ----------
+// Κάθε στοιχείο: [κείμενο, εντολή, συντόμευση] · null: διαχωριστική γραμμή ·
+// sub(κείμενο, [στοιχεία]): υπομενού που ανοίγει στο πλάι (για να μην είναι τα μενού πολύ μεγάλα)
+const sub = (label, items) => ({ label, items });
 const MENUS = [
   ['Αρχείο', [
-    ['Νέο κενό PDF', 'new-blank'], ['Άνοιγμα…', 'open', 'Ctrl+O'], ['Πρόσφατα αρχεία…', 'recent'], ['Νέο παράθυρο', 'new-window', 'Ctrl+N'], null,
-    ['Αποθήκευση', 'save', 'Ctrl+S'], ['Αποθήκευση ως…', 'save-as', 'Ctrl+Shift+S'], null,
-    ['Συνένωση αρχείων…', 'combine'], ['Σάρωση από φωτογραφίες…', 'scan-photos'], ['Εικόνες σε PDF…', 'images-to-pdf'], null,
-    ['Εκτύπωση…', 'print', 'Ctrl+P'], ['Ιδιότητες εγγράφου…', 'properties', 'Ctrl+D'], null,
-    ['Κλείσιμο εγγράφου', 'close-doc', 'Ctrl+W'], ['Κλείσιμο των άλλων καρτελών', 'close-others'], ['Έξοδος', 'quit'],
+    ['Νέο κενό PDF', 'new-blank'], ['Άνοιγμα…', 'open', 'Ctrl+O'], ['Πρόσφατα αρχεία…', 'recent'], null,
+    ['Νέα καρτέλα', 'new-tab', 'Ctrl+T'], ['Νέο παράθυρο', 'new-window', 'Ctrl+N'], null,
+    ['Αποθήκευση', 'save', 'Ctrl+S'], ['Αποθήκευση ως…', 'save-as', 'Ctrl+Shift+S'], ['Εκτύπωση…', 'print', 'Ctrl+P'], null,
+    sub('Δημιουργία PDF', [['Συνένωση αρχείων…', 'combine'], ['Σάρωση από φωτογραφίες…', 'scan-photos'], ['Εικόνες σε PDF…', 'images-to-pdf']]),
+    ['Ιδιότητες εγγράφου…', 'properties', 'Ctrl+D'], null,
+    ['Κλείσιμο καρτέλας', 'close-doc', 'Ctrl+W'], ['Κλείσιμο των άλλων καρτελών', 'close-others'], ['Έξοδος', 'quit'],
   ]],
   ['Επεξεργασία', [
     ['Αναίρεση', 'undo', 'Ctrl+Z'], ['Επανάληψη', 'redo', 'Ctrl+Y'], null,
     ['Αποκοπή', 'cut-ann', 'Ctrl+X'], ['Αντιγραφή', 'copy-ann', 'Ctrl+C'], ['Επικόλληση', 'paste-ann', 'Ctrl+V'], ['Διαγραφή', 'delete', 'Del'], ['Επιλογή όλων στη σελίδα', 'select-all', 'Ctrl+A'], null,
-    ['Επεξεργασία PDF', 'tool:edittext', 'Ctrl+E'], ['Αλλαγή εικόνων', 'tool:editimg', 'G'], ['Νέο κείμενο', 'tool:text', 'T'], ['Κενό ανάμεσα σε γραμμές', 'tool:gap', 'Z'], ['Αλλαγή σελίδας', 'tool:pagebreak', 'P'], null,
-    ['Αναζήτηση…', 'find', 'Ctrl+F'], ['Σύνδεσμος', 'tool:link', 'B'], ['Σύνδεσμοι από διευθύνσεις', 'autolink'], ['Στιγμιότυπο', 'tool:snapshot'],
+    ['Επεξεργασία PDF', 'tool:edittext', 'Ctrl+E'], ['Αλλαγή εικόνων', 'tool:editimg', 'G'], ['Νέο κείμενο', 'tool:text', 'T'],
+    sub('Διάταξη κειμένου', [['Κενό ανάμεσα σε γραμμές', 'tool:gap', 'Z'], ['Αλλαγή σελίδας', 'tool:pagebreak', 'P']]), null,
+    ['Αναζήτηση…', 'find', 'Ctrl+F'],
+    sub('Σύνδεσμοι', [['Σύνδεσμος', 'tool:link', 'B'], ['Σύνδεσμοι από διευθύνσεις', 'autolink']]),
+    ['Στιγμιότυπο', 'tool:snapshot'],
   ]],
   ['Προβολή', [
     ['Μεγέθυνση', 'zoom-in', 'Ctrl++'], ['Σμίκρυνση', 'zoom-out', 'Ctrl+−'], ['Πραγματικό μέγεθος', 'zoom-100', 'Ctrl+1'],
     ['Ολόκληρη σελίδα', 'fit-page', 'Ctrl+0'], ['Προσαρμογή στο πλάτος', 'fit-width', 'Ctrl+2'], null,
-    ['Συνεχής κύλιση', 'view-single'], ['Μία σελίδα κάθε φορά', 'view-page'], ['Δύο σελίδες (με εξώφυλλο)', 'view-spread'], ['Δύο σελίδες (χωρίς εξώφυλλο)', 'view-spread-nocover'], null,
+    sub('Διάταξη σελίδων', [['Συνεχής κύλιση', 'view-single'], ['Μία σελίδα κάθε φορά', 'view-page'], ['Δύο σελίδες (με εξώφυλλο)', 'view-spread'], ['Δύο σελίδες (χωρίς εξώφυλλο)', 'view-spread-nocover']]),
     ['Περιστροφή προβολής', 'rotate-view', 'Ctrl+Shift+R'], ['Πίσω', 'nav-back', 'Alt+←'], ['Μπροστά', 'nav-fwd', 'Alt+→'], null,
     ['Παρουσίαση', 'present', 'F5'], ['Πλήρης οθόνη', 'fullscreen', 'Ctrl+L'], ['Ανάγνωση φωναχτά', 'read-aloud', 'Ctrl+Shift+Y'], null,
-    ['Πλαϊνή στήλη', 'toggle-sidebar', 'F4'], ['Επίπεδα…', 'layers'], ['Πλέγμα', 'grid'], ['Μεγεθυντικός φακός', 'tool:loupe'], null,
-    ['Φωτεινό / σκοτεινό θέμα', 'theme'], ['Χρώματα ανάγνωσης…', 'reading-colors'], ['Νυχτερινή ανάγνωση', 'night', 'Shift+N'],
+    ['Πλαϊνή στήλη', 'toggle-sidebar', 'F4'],
+    sub('Βοηθήματα', [['Επίπεδα…', 'layers'], ['Πλέγμα', 'grid'], ['Μεγεθυντικός φακός', 'tool:loupe']]),
+    sub('Θέμα και χρώματα', [['Φωτεινό / σκοτεινό θέμα', 'theme'], ['Χρώματα ανάγνωσης…', 'reading-colors'], ['Νυχτερινή ανάγνωση', 'night', 'Shift+N']]),
   ]],
   ['Σελίδες', [
     ['Οργάνωση σελίδων…', 'organize'], null,
     ['Περιστροφή αριστερά', 'rotate-left', 'Ctrl+Shift+−'], ['Περιστροφή δεξιά', 'rotate-right', 'Ctrl+Shift++'], null,
     ['Κενή σελίδα', 'insert-blank'], ['Εισαγωγή σελίδων από αρχείο…', 'insert-file'], ['Αντικατάσταση σελίδων…', 'replace-pages'], ['Διπλότυπο σελίδας', 'duplicate'], ['Διαγραφή σελίδων', 'delete-pages'], null,
-    ['Εξαγωγή επιλεγμένων σελίδων…', 'extract'], ['Διαχωρισμός PDF…', 'split'], ['Περικοπή σελίδων…', 'crop-dialog'], ['Περικοπή με το ποντίκι', 'tool:crop', 'K'], ['Αφαίρεση περικοπής', 'clear-crop'], null,
-    ['Αριθμοί σελίδων…', 'page-numbers'], ['Κεφαλίδα και υποσέλιδο…', 'header-footer'], ['Υδατογράφημα…', 'watermark'], ['Φόντο σελίδων…', 'background'], ['Αρίθμηση Bates…', 'bates'],
+    ['Εξαγωγή επιλεγμένων σελίδων…', 'extract'], ['Διαχωρισμός PDF…', 'split'], null,
+    sub('Περικοπή', [['Περικοπή σελίδων…', 'crop-dialog'], ['Περικοπή με το ποντίκι', 'tool:crop', 'K'], ['Αφαίρεση περικοπής', 'clear-crop']]),
+    sub('Αρίθμηση και σήμανση', [['Αριθμοί σελίδων…', 'page-numbers'], ['Κεφαλίδα και υποσέλιδο…', 'header-footer'], ['Υδατογράφημα…', 'watermark'], ['Φόντο σελίδων…', 'background'], ['Αρίθμηση Bates…', 'bates']]),
   ]],
   ['Εργαλεία', [
     ['Όλα τα εργαλεία…', 'all-tools'], null,
-    ['Μείωση μεγέθους (συμπίεση)…', 'compress'], ['Σύγκριση με άλλο PDF…', 'compare'], ['Αναγνώριση κειμένου (OCR)…', 'ocr'], null,
-    ['Εξαγωγή σε Word (.docx)…', 'export-word'], ['Εξαγωγή σε Excel (.xlsx)…', 'export-excel'], ['Εξαγωγή σε PowerPoint (.pptx)…', 'export-pptx'], ['Εξαγωγή σε εικόνες…', 'export-images'], ['Εξαγωγή κειμένου (.txt)…', 'export-text'], null,
-    ['Εικόνα σε DXF (σχέδιο CAD)…', 'image-to-dxf'], ['PDF σε DXF…', 'pdf-to-dxf'], ['DXF σε PDF (άνοιγμα σχεδίου)…', 'dxf-to-pdf'], null,
-    ['Πολλές σελίδες ανά φύλλο…', 'nup'], ['Φυλλάδιο…', 'booklet'], null,
-    ['Προετοιμασία φόρμας (πεδίο)', 'tool:field', 'F'], ['Αυτόματος εντοπισμός πεδίων', 'detect-fields'], null,
-    ['Μέτρηση απόστασης', 'tool:measure', 'Y'], ['Μέτρηση περιμέτρου', 'tool:perimeter'], ['Μέτρηση εμβαδού', 'tool:area'], ['Σύνοψη σχολίων…', 'comments-summary'], null,
-    ['Προστασία με κωδικό…', 'security'], ['Αφαίρεση κωδικού', 'remove-password'], ['Μαύρισμα (redaction)', 'tool:redact', 'X'], ['Βρες και μαύρισε…', 'search-redact'], ['Αφαίρεση κρυφών στοιχείων', 'sanitize'],
+    sub('Επεξεργασία & οργάνωση', [['Μείωση μεγέθους (συμπίεση)…', 'compress'], ['Σύγκριση με άλλο PDF…', 'compare'], null, ['Πολλές σελίδες ανά φύλλο…', 'nup'], ['Φυλλάδιο…', 'booklet']]),
+    sub('Μετατροπή', [['Εξαγωγή σε Word (.docx)…', 'export-word'], ['Εξαγωγή σε Excel (.xlsx)…', 'export-excel'], ['Εξαγωγή σε PowerPoint (.pptx)…', 'export-pptx'], ['Εξαγωγή σε εικόνες…', 'export-images'], ['Εξαγωγή κειμένου (.txt)…', 'export-text'], null, ['Αναγνώριση κειμένου (OCR)…', 'ocr']]),
+    sub('Σχέδια CAD (DXF)', [['Εικόνα σε DXF (σχέδιο CAD)…', 'image-to-dxf'], ['PDF σε DXF…', 'pdf-to-dxf'], ['DXF σε PDF (άνοιγμα σχεδίου)…', 'dxf-to-pdf']]),
+    sub('Φόρμες & υπογραφές', [['Προετοιμασία φόρμας (πεδίο)', 'tool:field', 'F'], ['Αυτόματος εντοπισμός πεδίων', 'detect-fields'], null, ['Υπογραφή', 'tool:sign', 'S'], ['Σφραγίδες', 'tool:stamp']]),
+    sub('Μετρήσεις & σχόλια', [['Μέτρηση απόστασης', 'tool:measure', 'Y'], ['Μέτρηση περιμέτρου', 'tool:perimeter'], ['Μέτρηση εμβαδού', 'tool:area'], null, ['Σύνοψη σχολίων…', 'comments-summary']]),
+    sub('Ασφάλεια', [['Προστασία με κωδικό…', 'security'], ['Αφαίρεση κωδικού', 'remove-password'], null, ['Μαύρισμα (redaction)', 'tool:redact', 'X'], ['Βρες και μαύρισε…', 'search-redact'], ['Αφαίρεση κρυφών στοιχείων', 'sanitize']]),
   ]],
   ['Ρυθμίσεις', [
-    ['Εμφάνιση…', 'appearance'], ['Στυλ εικονιδίων…', 'icon-styles'], null,
-    ['Φωτεινό', 'theme:light'], ['Σκοτεινό', 'theme:dark'], ['Όπως τα Windows', 'theme:system'], null,
-    ['Ενημερώσεις…', 'updates'], ...(IS_STORE ? [] : [['Έλεγχος για ενημερώσεις τώρα', 'check-updates']]), null,
-    ['Ελληνικά', 'lang:el'], ['English', 'lang:en'], ['Ορισμός ως προεπιλογή για PDF…', 'default-pdf'], null,
+    ['Εμφάνιση…', 'appearance'], ['Στυλ εικονιδίων…', 'icon-styles'],
+    sub('Θέμα', [['Φωτεινό', 'theme:light'], ['Σκοτεινό', 'theme:dark'], ['Όπως τα Windows', 'theme:system']]),
+    sub('Γλώσσα', [['Ελληνικά', 'lang:el'], ['English', 'lang:en']]), null,
+    ['Ενημερώσεις…', 'updates'], ['Ορισμός ως προεπιλογή για PDF…', 'default-pdf'], null,
     ['Όλες οι ρυθμίσεις…', 'settings', 'Ctrl+,'],
   ]],
-  ['Βοήθεια', [['Συντομεύσεις πληκτρολογίου', 'shortcuts', '?'], ['Ορισμός ως προεπιλογή για PDF…', 'default-pdf'], ...(IS_STORE ? [] : [['Έλεγχος για ενημερώσεις…', 'check-updates']]), ['Άδεια χρήσης', 'license'], ['Σχετικά', 'about']]],
+  ['Βοήθεια', [['Συντομεύσεις πληκτρολογίου', 'shortcuts', '?'], ...(IS_STORE ? [] : [['Έλεγχος για ενημερώσεις…', 'check-updates']]), null, ['Άδεια χρήσης', 'license'], ['Σχετικά', 'about']]],
 ];
 const ALL_TOOLS = [
   ['Επεξεργασία & οργάνωση', [
@@ -1017,30 +1040,59 @@ const ALL_TOOLS = [
 function buildMenubar() {
   const bar = $('#menubar');
   bar.innerHTML = MENUS.map(([name], i) => `<button class="mb-item" data-m="${i}">${tr(name)}</button>`).join('');
-  let open = null;
-  const show = (i, btn) => {
-    const m = $('#mb-menu');
-    const items = MENUS[i][1];
-    const hasChk = items.some(it => it && menuCheck(it[1]) !== undefined);
-    m.innerHTML = items.map((it, k) => {
+  let subEl = document.getElementById('mb-sub');
+  if (!subEl) { subEl = document.createElement('div'); subEl.id = 'mb-sub'; subEl.className = 'menu mb-menu mb-sub hidden'; document.body.appendChild(subEl); }
+  let open = null, subOf = null, subTimer = 0;
+  const rows = items => {
+    const hasChk = items.some(it => it && !it.items && menuCheck(it[1]) !== undefined);
+    return items.map((it, k) => {
       if (!it) return '<hr>';
+      if (it.items) return `<button data-sub="${k}" aria-haspopup="true"><span>${hasChk ? '<i class="mchk"></i>' : ''}${tr(it.label)}</span><i class="msub">›</i></button>`;
       const c = menuCheck(it[1]);
       const mark = hasChk ? `<i class="mchk">${c ? '✓' : ''}</i>` : '';
       return `<button data-k="${k}"><span>${mark}${tr(it[0])}</span><kbd>${it[2] || ''}</kbd></button>`;
     }).join('');
-    m.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { closeMb(); cmd(items[+b.dataset.k][1]); }));
+  };
+  const hideSub = () => { clearTimeout(subTimer); subEl.classList.add('hidden'); subOf?.classList.remove('open'); subOf = null; };
+  const showSub = (row, items) => {
+    clearTimeout(subTimer);
+    if (subOf === row) return;
+    subOf?.classList.remove('open'); subOf = row; row.classList.add('open');
+    subEl.innerHTML = rows(items);
+    subEl.querySelectorAll('button[data-k]').forEach(b => b.addEventListener('click', () => { closeMb(); cmd(items[+b.dataset.k][1]); }));
+    subEl.classList.remove('hidden');
+    const r = row.getBoundingClientRect(), w = subEl.offsetWidth, h = subEl.offsetHeight;
+    const left = r.right + w + 4 > innerWidth ? r.left - w - 2 : r.right + 2;
+    subEl.style.left = Math.max(4, left) + 'px';
+    subEl.style.top = Math.max(4, Math.min(r.top - 6, innerHeight - h - 8)) + 'px';
+  };
+  const show = (i, btn) => {
+    const m = $('#mb-menu');
+    const items = MENUS[i][1];
+    hideSub();
+    m.innerHTML = rows(items);
+    m.querySelectorAll('button[data-k]').forEach(b => {
+      b.addEventListener('click', () => { closeMb(); cmd(items[+b.dataset.k][1]); });
+      b.addEventListener('mouseenter', () => { clearTimeout(subTimer); subTimer = setTimeout(hideSub, 250); });
+    });
+    m.querySelectorAll('button[data-sub]').forEach(b => {
+      const its = items[+b.dataset.sub].items;
+      b.addEventListener('mouseenter', () => { clearTimeout(subTimer); subTimer = setTimeout(() => showSub(b, its), 120); });
+      b.addEventListener('click', e => { e.stopPropagation(); subOf = null; showSub(b, its); });
+    });
     const r = btn.getBoundingClientRect();
     m.style.left = r.left + 'px'; m.style.top = r.bottom + 2 + 'px';
     m.classList.remove('hidden');
     bar.querySelectorAll('.mb-item').forEach(x => x.classList.toggle('on', x === btn));
     open = i;
   };
-  const closeMb = () => { $('#mb-menu').classList.add('hidden'); bar.querySelectorAll('.mb-item').forEach(x => x.classList.remove('on')); open = null; };
+  subEl.addEventListener('mouseenter', () => clearTimeout(subTimer));
+  const closeMb = () => { hideSub(); $('#mb-menu').classList.add('hidden'); bar.querySelectorAll('.mb-item').forEach(x => x.classList.remove('on')); open = null; };
   bar.querySelectorAll('.mb-item').forEach(btn => {
     btn.addEventListener('click', e => { e.stopPropagation(); open === +btn.dataset.m ? closeMb() : show(+btn.dataset.m, btn); });
     btn.addEventListener('mouseenter', () => { if (open != null && open !== +btn.dataset.m) show(+btn.dataset.m, btn); });
   });
-  document.addEventListener('click', e => { if (!e.target.closest('#mb-menu')) closeMb(); });
+  document.addEventListener('click', e => { if (!e.target.closest('#mb-menu, #mb-sub')) closeMb(); });
   window.__closeMb = closeMb;
   window.__openMb = () => show(0, bar.querySelector('.mb-item'));
 }
@@ -1092,7 +1144,7 @@ function renderRecent() {
   el.innerHTML = r.length ? '<h3>Πρόσφατα αρχεία</h3>' + r.map((x, i) => `<button class="recent-item" data-i="${i}" title="${escapeXml(x.path)}">${ico('FileText', 16)}<span>${escapeXml(x.name)}</span><small>${escapeXml(x.path)}</small></button>`).join('') : '';
   el.querySelectorAll('.recent-item').forEach(b => b.addEventListener('click', async () => {
     const it = r[+b.dataset.i];
-    try { const f = await IO.readPath(it.path); await openFiles([f]); }
+    try { const f = await IO.readPath(it.path); await openInTabs([f]); }
     catch { toast('Το αρχείο δεν βρέθηκε', 'error'); kv.setJSON('recent', recent().filter(x => x.path !== it.path)); renderRecent(); }
   }));
 }
@@ -1172,7 +1224,7 @@ async function renderPageCanvas(page, px) {
 const dxfEnv = () => ({ IO, toast, busy, S, proxyOf, renderPage: renderPageCanvas });
 async function cmd(c) {
   switch (c) {
-    case 'open': { const f = await IO.open({ multi: true, filters: F_OPEN }); if (f?.length) await openFiles(f); break; }
+    case 'open': { const f = await IO.open({ multi: true, filters: F_OPEN }); if (f?.length) await openInTabs(f); break; }
     case 'new-window': Win.newWindow(); break;
     case 'new-blank': newBlank(); break;
     case 'save': await save(false); break;
@@ -1237,6 +1289,7 @@ async function cmd(c) {
     case 'images-to-pdf': { const f = await IO.open({ multi: true, filters: [{ name: 'Εικόνες', extensions: IMG_EXT }] }); if (f?.length) openFiles(f); break; }
     case 'print': printDoc(); break;
     case 'close-doc': closeDoc(); break;
+    case 'new-tab': newTab(); emit('pages'); emit('doc'); showStart(); break;
     case 'compress': compressDialog(); break;
     case 'export-word': exportWord(); break;
     case 'export-images': exportImages(); break;
@@ -1329,6 +1382,7 @@ function wireSearch() {
 function menuCheck(c) {
   if (c.startsWith('theme:')) return (kv.get('theme') || 'system') === c.slice(6);
   if (c.startsWith('lang:')) return (kv.get('lang') || 'el') === c.slice(5);
+  if (c.startsWith('view-')) return ({ 'view-single': 'scroll', 'view-page': 'page', 'view-spread': 'spread', 'view-spread-nocover': 'spread-nocover' })[c] === (S.view || 'scroll');
   return undefined;
 }
 
@@ -1619,8 +1673,10 @@ document.addEventListener('contextmenu', e => {
 document.addEventListener('DOMContentLoaded', async () => {
   let pending = null, started = false;
   // στο Android αρχεία μπορούν να έρθουν και αργότερα («Άνοιγμα με» ενώ τρέχει το Papyros)
-  await Win.init({ onClose: () => cmd('confirm-close'), onFiles: files => { if (__ANDROID__ && started) openFiles(files); else pending = files; } }).catch(e => console.warn(e));
+  // στα Windows κάθε αρχείο ανοίγει σε δική του καρτέλα (και όσα έρχονται αργότερα από άλλο Papyros)
+  const openAll = files => (__ANDROID__ ? openFiles(files) : openInTabs(files));
+  await Win.init({ onClose: () => cmd('confirm-close'), onFiles: files => { if (started) openAll(files); else pending = files; } }).catch(e => console.warn(e));
   init();
   started = true;
-  if (pending) openFiles(pending);
+  if (pending) openAll(pending);
 });
