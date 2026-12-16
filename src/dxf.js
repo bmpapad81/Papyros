@@ -188,7 +188,7 @@ export async function loadRaster(src, max = 2000) {
   const d = g.getImageData(0, 0, W, H).data;
   const gray = new Uint8Array(W * H);
   for (let i = 0, j = 0; i < gray.length; i++, j += 4) gray[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
-  return { W, H, W0, H0, gray, canvas: cv };
+  return { W, H, W0, H0, gray, rgba: d, canvas: cv };
 }
 // θολό φόντο (για να φύγουν σκιές και κιτρινίλα του χαρτιού)
 function background(gray, W, H) {
@@ -221,6 +221,7 @@ function otsu(hist, total) {
   return th;
 }
 // Ανάλυση: είναι καθαρό σχέδιο ή φωτογραφία;
+// why: 'photo' (φωτογραφία), 'shade' (σκιές / γκρι περιοχές), 'small' (πολλά μικρά σχήματα: κείμενα, εικονίδια)
 function analyse(norm, bin, W, H, comps) {
   let mid = 0, ink = 0;
   const N = W * H;
@@ -229,29 +230,99 @@ function analyse(norm, bin, W, H, comps) {
   const midR = mid / (N / 3), inkR = ink / N, compsPerMP = comps / (N / 1e6);
   let level = 'good', why = '';
   if (midR > 0.22 || inkR > 0.32 || compsPerMP > 2500) { level = 'bad'; why = 'photo'; }
-  else if (midR > 0.1 || inkR > 0.2 || compsPerMP > 900) { level = 'fair'; why = 'busy'; }
+  else if (midR > 0.1 || inkR > 0.2) { level = 'fair'; why = 'shade'; }
+  else if (compsPerMP > 900) { level = 'fair'; why = 'small'; }
   return { level, why, midR, inkR, compsPerMP };
 }
-// συνδεδεμένα κομμάτια· σβήνει όσα είναι μικρότερα από minArea
-function cleanSmall(bin, W, H, minArea) {
+// συνδεδεμένα κομμάτια· σβήνει όσα είναι μικρότερα από minArea.
+// Αν δοθεί maxSide, σβήνει και τα κείμενα: μικρά κομμάτια (ως maxSide) που στέκονται σε σειρά
+// με άλλα μικρά κομμάτια, όπως τα γράμματα μιας λέξης ή τα ψηφία μιας διάστασης.
+// Ένα μικρό σχήμα μόνο του (π.χ. καρέκλα, νιπτήρας) μένει.
+function cleanSmall(bin, W, H, minArea, maxSide = 0) {
   const lab = new Int32Array(W * H), stack = new Int32Array(W * H);
-  let n = 0, kept = 0;
+  let n = 0, kept = 0, small = 0;
+  const cand = [];
   for (let i = 0; i < W * H; i++) {
     if (!bin[i] || lab[i]) continue;
     n++; let sp = 0, area = 0; stack[sp++] = i; lab[i] = n;
     const list = [];
+    let x0 = W, y0 = H, x1 = 0, y1 = 0;
     while (sp) {
       const p = stack[--sp]; list.push(p); area++;
       const x = p % W, y = (p / W) | 0;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         if (!dx && !dy) continue; const X = x + dx, Y = y + dy;
         if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const q = Y * W + X;
         if (bin[q] && !lab[q]) { lab[q] = n; stack[sp++] = q; }
       }
     }
-    if (area < minArea) for (const p of list) bin[p] = 0; else kept++;
+    if (area < minArea) { for (const p of list) bin[p] = 0; continue; }
+    kept++;
+    if (maxSide && Math.max(x1 - x0, y1 - y0) + 1 <= maxSide) cand.push({ list, x0, y0, x1, y1 });
   }
-  return { total: n, kept };
+  if (cand.length > 1) {
+    // γειτονικά μικρά κομμάτια στην ίδια σειρά (οριζόντια ή κάθετη) → κείμενο
+    const text = new Uint8Array(cand.length);
+    for (let a = 0; a < cand.length; a++) for (let b = a + 1; b < cand.length; b++) {
+      const A = cand[a], B = cand[b];
+      const h = Math.max(A.y1 - A.y0, B.y1 - B.y0, A.x1 - A.x0, B.x1 - B.x0) + 1;
+      const gx = Math.max(0, Math.max(A.x0, B.x0) - Math.min(A.x1, B.x1)), gy = Math.max(0, Math.max(A.y0, B.y0) - Math.min(A.y1, B.y1));
+      const cy = Math.abs((A.y0 + A.y1) - (B.y0 + B.y1)) / 2, cx = Math.abs((A.x0 + A.x1) - (B.x0 + B.x1)) / 2;
+      if ((gy === 0 && gx < h * 0.9 && cy < h * 0.5) || (gx === 0 && gy < h * 0.9 && cx < h * 0.5)) text[a] = text[b] = 1;
+    }
+    cand.forEach((c, k) => { if (text[k]) { for (const p of c.list) bin[p] = 0; small++; kept--; } });
+  }
+  return { total: n, kept, small };
+}
+// 3×3 πλειοψηφία: λείες άκρες, χωρίς μεμονωμένα εικονοστοιχεία και «δοντάκια»
+function smoothBin(bin, W, H) {
+  const out = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let s = 0, n = 0;
+    for (let dy = -1; dy <= 1; dy++) { const Y = y + dy; if (Y < 0 || Y >= H) continue; for (let dx = -1; dx <= 1; dx++) { const X = x + dx; if (X < 0 || X >= W) continue; s += bin[Y * W + X]; n++; } }
+    out[y * W + x] = s * 2 > n ? 1 : 0;
+  }
+  return out;
+}
+// διαστολή / συστολή με τετράγωνο (2r+1)×(2r+1), σε δύο περάσματα
+function boxMorph(bin, W, H, r, dilate) {
+  const tmp = new Uint8Array(W * H), out = new Uint8Array(W * H);
+  const pass = (src, dst, len, cnt, idx) => {
+    for (let a = 0; a < cnt; a++) {
+      let s = 0;
+      for (let k = -r; k < r; k++) if (k >= 0 && k < len) s += src[idx(a, k)];
+      for (let k = 0; k < len; k++) {
+        const add = k + r; if (add < len) s += src[idx(a, add)];
+        const rem = k - r - 1; if (rem >= 0) s -= src[idx(a, rem)];
+        const lo = Math.max(0, k - r), hi = Math.min(len - 1, k + r);
+        dst[idx(a, k)] = dilate ? (s > 0 ? 1 : 0) : (s === hi - lo + 1 ? 1 : 0);
+      }
+    }
+  };
+  pass(bin, tmp, W, H, (y, x) => y * W + x);
+  pass(tmp, out, H, W, (x, y) => y * W + x);
+  return out;
+}
+// τα περιγράμματα που ακουμπούν το όριο της εικόνας δεν κλείνουν πάνω στο όριο:
+// κόβονται εκεί και μένουν ανοιχτές γραμμές
+function openAtBorder(loops, W, H) {
+  const onB = p => p[0] <= 0 || p[1] <= 0 || p[0] >= W - 1 || p[1] >= H - 1;
+  const out = [];
+  for (const L of loops) {
+    const P = L.pts;
+    if (!P.some(onB)) { out.push(L); continue; }
+    // ξεκινάμε από ένα σημείο πάνω στο όριο, ώστε οι γραμμές να μη σπάνε στη μέση
+    const s = P.findIndex(onB), R = [...P.slice(s), ...P.slice(1, s + 1)];
+    let cur = [];
+    for (let i = 0; i < R.length; i++) {
+      const p = R[i], q = R[i + 1];
+      if (q && onB(p) && onB(q)) { if (cur.length > 1) out.push({ pts: cur, loop: false }); cur = []; continue; }
+      cur.push(p);
+    }
+    if (cur.length > 1) out.push({ pts: cur, loop: false });
+  }
+  return out.filter(L => L.pts.length > 2);
 }
 // Zhang–Suen: λέπτυνση σε γραμμή πάχους 1 εικονοστοιχείου
 async function thin(src, W, H) {
@@ -347,14 +418,17 @@ function traceSkeleton(sk, W, H, spur) {
   }
   // ενώσεις εκεί που μένουν ακριβώς δύο κομμάτια
   let segs = paths.filter(P => !P.dead && P.pts.length >= 2).map(P => ({ ...P }));
-  for (let pass = 0; pass < 6; pass++) {
+  // (σε κάθε πέρασμα, ένα κομμάτι ενώνεται μία φορά: μετά την ένωση οι άκρες του αλλάζουν
+  //  και τα στοιχεία του πίνακα «at» δεν ισχύουν πια· αλλιώς το επόμενο κομμάτι μπαίνει ανάποδα)
+  for (let pass = 0; pass < 200; pass++) {
     const at = new Map();
     segs.forEach((S, k) => { if (S.loop) return; for (const [e, c] of [[0, S.a], [1, S.b]]) if (c >= 0) { if (!at.has(c)) at.set(c, []); at.get(c).push([k, e]); } });
-    const dead = new Set(); let joined = 0;
+    const dead = new Set(), touched = new Set(); let joined = 0;
     for (const [c, list] of at) {
       if (list.length !== 2) continue;
-      const [[i, ei], [j, ej]] = list; if (dead.has(i) || dead.has(j)) continue;
-      if (i === j) { segs[i].loop = true; segs[i].a = segs[i].b = -1; continue; }
+      const [[i, ei], [j, ej]] = list; if (dead.has(i) || dead.has(j) || touched.has(i) || touched.has(j)) continue;
+      touched.add(i); touched.add(j);
+      if (i === j) { segs[i].loop = true; segs[i].a = segs[i].b = -1; joined++; continue; }
       const A = ei ? segs[i].pts : segs[i].pts.slice().reverse(), Ae = ei ? segs[i].a : segs[i].b;
       const B = ej ? segs[j].pts.slice().reverse() : segs[j].pts, Be = ej ? segs[j].a : segs[j].b;
       segs[i] = { pts: [...A, ...B.slice(1)], a: Ae, b: Be }; dead.add(j); joined++;
@@ -397,8 +471,90 @@ function traceOutline(bin, W, H) {
   }
   return loops;
 }
-// Ρυθμίσεις: mode 'center' | 'outline', detail 0..1, clean 0..1, straight, arcs
+// =====================================================================
+// Χάρτες και σκαριφήματα: κάθε χρώμα (δρόμοι, κτίρια, πράσινο) σε δικό του επίπεδο
+// =====================================================================
+const cdist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+// τα κύρια επίπεδα χρώματα της εικόνας (το πρώτο είναι το φόντο)
+function palette(R) {
+  if (R.pal) return R.pal;
+  const { W, H, rgba } = R, N = W * H;
+  const bins = new Map();
+  let sampled = 0;
+  for (let i = 0; i < N; i += 2) {
+    const j = i * 4, r = rgba[j], g = rgba[j + 1], b = rgba[j + 2];
+    const k = (r >> 3) << 10 | (g >> 3) << 5 | (b >> 3);
+    let e = bins.get(k); if (!e) bins.set(k, e = [0, 0, 0, 0]);
+    e[0]++; e[1] += r; e[2] += g; e[3] += b; sampled++;
+  }
+  const sorted = [...bins.values()].sort((a, b) => b[0] - a[0]);
+  const pal = [];
+  for (const [n, r, g, b] of sorted) {
+    if (n < sampled * 0.004 || pal.length >= 10) break;
+    const c = [r / n, g / n, b / n];
+    const near = pal.find(p => cdist(p.c, c) < 13);
+    if (near) { const t = near.n + n; near.c = near.c.map((v, i) => (v * near.n + c[i] * n) / t); near.n = t; }
+    else pal.push({ c, n });
+  }
+  // κάθε εικονοστοιχείο → κοντινότερο χρώμα (255: κανένα, π.χ. γράμματα και άκρες)
+  const lab = new Uint8Array(N).fill(255), cnt = new Float64Array(pal.length);
+  for (let i = 0; i < N; i++) {
+    const j = i * 4, c = [rgba[j], rgba[j + 1], rgba[j + 2]];
+    let best = 255, bd = 34;
+    for (let k = 0; k < pal.length; k++) { const d = cdist(pal[k].c, c); if (d < bd) { bd = d; best = k; } }
+    lab[i] = best; if (best < 255) cnt[best]++;
+  }
+  pal.forEach((p, k) => { p.share = cnt[k] / N; });
+  const order = pal.map((_, k) => k).sort((a, b) => pal[b].share - pal[a].share);
+  const remap = new Uint8Array(256).fill(255); order.forEach((k, i) => { remap[k] = i; });
+  for (let i = 0; i < N; i++) lab[i] = remap[lab[i]];
+  R.pal = { colors: order.map(k => pal[k]), lab, covered: cnt.reduce((t, v) => t + v, 0) / N };
+  return R.pal;
+}
+const lum = c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+const hexOf = c => '#' + c.map(v => hex(Math.round(v))).join('');
+// μοιάζει με χάρτη; (μεγάλες επίπεδες χρωματιστές ή γκρι περιοχές, όχι μόνο μαύρες γραμμές σε λευκό)
+export function looksLikeMap(R) {
+  if (!R.rgba) return false;
+  const { colors, covered } = palette(R);
+  if (covered < 0.85 || colors.length < 3) return false;
+  const flat = colors.slice(1).filter(c => c.share > 0.02 && lum(c.c) > 90);
+  return flat.length >= 2 && flat.reduce((t, c) => t + c.share, 0) > 0.15;
+}
+async function traceMap(R, opts) {
+  const { W, H } = R, N = W * H;
+  const { colors, lab, covered } = palette(R);
+  await tick();
+  const r = Math.max(2, Math.round(Math.max(W, H) / 500));
+  const minArea = Math.round(N * (0.0002 + opts.clean * 0.002));
+  const eps = 0.5 + (1 - opts.detail) * 2.6;
+  const ents = [], layers = [];
+  for (let k = 1; k < colors.length; k++) {
+    const col = colors[k]; if (col.share < 0.004) continue;
+    let m = new Uint8Array(N);
+    for (let i = 0; i < N; i++) m[i] = lab[i] === k ? 1 : 0;
+    // κλείσιμο: γεμίζουν τα κείμενα πάνω στους δρόμους · άνοιγμα: φεύγουν γράμματα, εικονίδια, λεπτές άκρες
+    m = boxMorph(boxMorph(m, W, H, r, true), W, H, r, false);
+    m = boxMorph(boxMorph(m, W, H, r, false), W, H, r, true);
+    cleanSmall(m, W, H, minArea);
+    const raw = openAtBorder(traceOutline(m, W, H), W, H);
+    const h = hexOf(col.c), name = `MAP_${layers.length + 1}_${h.slice(1).toUpperCase()}`;
+    let n = 0;
+    for (const P of raw) {
+      let s = simplify(P.pts, eps, P.loop);
+      if (opts.straight) s = straighten(s);
+      if (s.length >= 2) { ents.push({ type: 'poly', pts: s, closed: P.loop && s.length > 2, layer: name, aci: nearestAci(h) }); n++; }
+    }
+    if (n) layers.push({ name, color: h, n });
+    await tick();
+  }
+  const quality = covered < 0.7 ? { level: 'fair', why: 'shade' } : { level: 'good', why: 'map' };
+  return { ents, quality: { ...quality, layers }, W, H };
+}
+
+// Ρυθμίσεις: kind 'map' (χάρτης) ή mode 'center' | 'outline', detail 0..1, clean 0..1, straight, arcs, noText
 export async function traceImage(R, opts, cache = {}) {
+  if (opts.kind === 'map' && R.rgba) return traceMap(R, opts);
   const { W, H, gray } = R;
   // 1. καθαρό ασπρόμαυρο (κρατιέται όσο δεν αλλάζει το «καθάρισμα»)
   if (!cache.norm) {
@@ -408,20 +564,23 @@ export async function traceImage(R, opts, cache = {}) {
     cache.norm = norm; cache.th = Math.min(200, Math.max(90, otsu(hist, W * H)));
     await tick();
   }
-  const cKey = `${opts.clean}`;
+  const cKey = `${opts.clean}|${!!opts.noText}`;
   if (cache.cKey !== cKey) {
-    const bin = new Uint8Array(W * H);
+    let bin = new Uint8Array(W * H);
     for (let i = 0; i < W * H; i++) bin[i] = cache.norm[i] < cache.th ? 1 : 0;
     const total = cleanSmall(bin.slice(), W, H, 1).total;
+    bin = smoothBin(bin, W, H);
     const minArea = Math.round((4 + opts.clean * 120) * Math.max(1, (W * H) / 2e6));
-    cleanSmall(bin, W, H, minArea);
+    // γράμματα και αριθμοί: μικρά κομμάτια που δεν ενώνονται με τοίχους
+    const maxSide = opts.noText ? Math.max(10, Math.round(Math.max(W, H) * 0.035)) : 0;
+    const cs = cleanSmall(bin, W, H, minArea, maxSide);
     cache.bin = bin; cache.cKey = cKey; cache.sk = null;
-    cache.quality = analyse(cache.norm, bin, W, H, total);
+    cache.quality = { ...analyse(cache.norm, bin, W, H, total), textRemoved: cs.small };
     await tick();
   }
   // πάχος γραμμών (μέσος όρος): εμβαδό μελανιού / μήκος σκελετού
   let raw;
-  if (opts.mode === 'outline') raw = traceOutline(cache.bin, W, H);
+  if (opts.mode === 'outline') raw = openAtBorder(traceOutline(cache.bin, W, H), W, H);
   else {
     if (!cache.sk) cache.sk = await thin(cache.bin, W, H);
     let ink = 0, sk = 0; for (let i = 0; i < W * H; i++) { ink += cache.bin[i]; sk += cache.sk[i]; }
@@ -474,7 +633,7 @@ export function traceToDxf(ents, widthUnits) {
   const w = new DxfWriter();
   const LN = w.layer('LINES', 7), CI = w.layer('CIRCLES', 4);
   for (const t of ents) {
-    if (t.type === 'poly') w.poly(t.pts.map(T), t.closed, LN);
+    if (t.type === 'poly') w.poly(t.pts.map(T), t.closed, t.layer ? w.layer(t.layer, t.aci || 7) : LN);
     else if (t.type === 'circle') w.circle(T(t.c), t.r * k, CI);
     // η y αντιστρέφεται: οι γωνίες αλλάζουν πρόσημο και φορά
     else w.arc(T(t.c), t.r * k, -t.a1, -t.a0, CI);
