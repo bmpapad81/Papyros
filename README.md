@@ -4,7 +4,7 @@
 <p align="center"><b>Διάβασε, σχολίασε, υπόγραψε και επεξεργάσου τα PDF σου.</b><br>
 Δωρεάν πρόγραμμα για Windows 10 / 11. Όλη η δουλειά γίνεται στον υπολογιστή σου: τα έγγραφα δεν ανεβαίνουν πουθενά.</p>
 
-<p align="center"><a href="../../releases/latest"><b>⬇ Λήψη της τελευταίας έκδοσης</b></a> · Έκδοση 1.8.0 · Νέο: σχέδια CAD (DXF)</p>
+<p align="center"><a href="../../releases/latest"><b>⬇ Λήψη της τελευταίας έκδοσης</b></a> · Έκδοση 1.8.1 · Σχέδια CAD (DXF), τώρα και από χάρτες</p>
 <p align="center">Για κινητό και tablet: <a href="https://github.com/bmpapad81/papyros-android"><b>Papyros για Android</b></a></p>
 
 ---
@@ -16,12 +16,17 @@
 - **Υπογραφή:** σχεδίαση, πληκτρολόγηση σε 10 στυλ ή εικόνα, αποθήκευση για την επόμενη φορά
 - **Σελίδες:** οργάνωση με μεταφορά και επιλογή με ορθογώνιο, περιστροφή, διαγραφή, εισαγωγή, εξαγωγή, διαχωρισμός, συνένωση, περικοπή, αρίθμηση, Bates, κεφαλίδα/υποσέλιδο, υδατογράφημα, φόντο
 - **Μετατροπές:** PDF σε Word / Excel / PowerPoint / εικόνες / κείμενο, εικόνες σε PDF, σάρωση από φωτογραφίες, αναγνώριση κειμένου (OCR, ελληνικά & αγγλικά)
-- **Σχέδια CAD (DXF):** εικόνα ή σάρωση σχεδίου σε DXF, PDF σε DXF σε πραγματική κλίμακα, άνοιγμα αρχείων DXF. Το DXF ανοίγει σε AutoCAD, LibreCAD, BricsCAD και DraftSight
+- **Σχέδια CAD (DXF):** εικόνα, σάρωση σχεδίου ή χάρτης σε DXF, PDF σε DXF σε πραγματική κλίμακα, άνοιγμα αρχείων DXF. Το DXF ανοίγει σε AutoCAD, LibreCAD, BricsCAD και DraftSight
 - **Φόρμες και ασφάλεια:** συμπλήρωση, αυτόματη αναγνώριση πεδίων, αρχεία με κωδικό, συμπίεση
 
+## Τι νέο έχει η έκδοση 1.8.1
+- **Κλίμακα στην «Εικόνα σε DXF»:** γράφεις το πραγματικό πλάτος ή πατάς «Μέτρηση με δύο σημεία» σε μια απόσταση που ξέρεις. Δεν μπαίνει πια λάθος τιμή μόνη της.
+- **Χάρτης / σκαρίφημα:** δρόμοι, κτίρια και πράσινο σε χωριστά επίπεδα, χωρίς ονόματα δρόμων και εικονίδια.
+- **Καθαρότερες κατόψεις:** χωρίς κείμενα και αριθμούς, κλειστά τετράγωνα και κύκλοι, λείες άκρες.
+
 ## Τι νέο έχει η έκδοση 1.8.0
-- **Σχέδια CAD (DXF):** νέα γραμμή «Σχέδια CAD» στην πρώτη οθόνη και τρεις εντολές στο μενού **Εργαλεία**. Όλα γίνονται στον υπολογιστή, χωρίς ίντερνετ.
-- **Εικόνα σε DXF:** φωτογραφία ή σάρωση σχεδίου γίνεται σχέδιο CAD. Μία γραμμή στο κέντρο (για AutoCAD) ή περίγραμμα (για laser/CNC), καθάρισμα, ίσιωμα γραμμών, κύκλοι και τόξα, πραγματική κλίμακα. Προειδοποίηση όταν η εικόνα μοιάζει με φωτογραφία.
+- **Σχέδια CAD (DXF):** νέα ενότητα «Σχέδια CAD» στην πρώτη οθόνη και τρεις εντολές στο μενού **Εργαλεία**. Όλα γίνονται στον υπολογιστή, χωρίς ίντερνετ.
+- **Εικόνα σε DXF:** φωτογραφία ή σάρωση σχεδίου γίνεται σχέδιο CAD. Μία γραμμή στο κέντρο (για AutoCAD) ή περίγραμμα (για laser/CNC), καθάρισμα, ίσιωμα γραμμών, κύκλοι και τόξα, κλίμακα. Προειδοποίηση όταν η εικόνα μοιάζει με φωτογραφία.
 - **PDF σε DXF:** οι γραμμές, οι κύκλοι και τα κείμενα ενός PDF (π.χ. από AutoCAD) περνούν ακριβή, σε κλίμακα 1:50, 1:100 κ.λπ., με επίπεδα ανά χρώμα.
 - **DXF σε PDF:** τα σχέδια DXF ανοίγουν κατευθείαν στο Papyros για προβολή, εκτύπωση και αποστολή.
 
@@ -65,7 +70,7 @@ bmpapad81@gmail.com. Για θέματα ασφαλείας δες το [SECURIT
 ---
 
 ### English
-**Papyros** is a free PDF reader and editor for Windows 10/11: read, annotate, sign, edit text and images, organize pages, convert to Word, Excel or PowerPoint, and turn images or PDFs into CAD drawings (DXF) and open DXF files. Latest version: 1.8.0. Everything runs on your computer; your documents are never uploaded. Download the installer from [Releases](../../releases/latest). If SmartScreen warns about an unrecognized app, choose *More info → Run anyway*. Updates are signed (Ed25519) and are installed only after you confirm. For phones and tablets, see [Papyros for Android](https://github.com/bmpapad81/papyros-android). Free to use, all rights reserved, © 2026 Babis-Marios Papadopoulos (bmousis), bmpapad81@gmail.com.
+**Papyros** is a free PDF reader and editor for Windows 10/11: read, annotate, sign, edit text and images, organize pages, convert to Word, Excel or PowerPoint, and turn images, maps or PDFs into CAD drawings (DXF) and open DXF files. Latest version: 1.8.1. Everything runs on your computer; your documents are never uploaded. Download the installer from [Releases](../../releases/latest). If SmartScreen warns about an unrecognized app, choose *More info → Run anyway*. Updates are signed (Ed25519) and are installed only after you confirm. For phones and tablets, see [Papyros for Android](https://github.com/bmpapad81/papyros-android). Free to use, all rights reserved, © 2026 Babis-Marios Papadopoulos (bmousis), bmpapad81@gmail.com.
 
 <details><summary>Για προγραμματιστές</summary>
 
