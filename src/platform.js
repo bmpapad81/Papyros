@@ -89,19 +89,80 @@ export const IO = isDesktop ? {
   join(dir, name) { return name; },
 };
 
+// ---------- Ένα Papyros: τα αρχεία που ανοίγουν από τα Windows πάνε σε καρτέλες ----------
+// Κάθε PDF που ανοίγει από τα Windows (email, Λήψεις, διπλό κλικ) ξεκινά νέο Papyros.
+// Αν τρέχει ήδη ένα, το νέο του στέλνει τα αρχεία μέσα από την κοινή αποθήκη ρυθμίσεων
+// και κλείνει· το ανοιχτό Papyros τα ανοίγει σε νέες καρτέλες και έρχεται μπροστά.
+// Αν το ανοιχτό δεν απαντήσει (π.χ. μόλις έκλεισε), το αρχείο ανοίγει κανονικά σε δικό του παράθυρο.
+const INST = 'instance', REQ = 'openreq_';
+const myId = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function readInst() { try { return JSON.parse(await N.storage.getData(INST)); } catch { return null; } }
+const alive = i => !!i && Date.now() - i.beat < 4000;
+async function handoff(paths) {
+  if (!paths.length) return false;
+  let inst = await readInst();
+  if (!alive(inst)) {
+    // κανένα ανοιχτό· αν ξεκινούν μαζί πολλά (επιλογή πολλών PDF), μένει όποιο γράψει τελευταίο
+    try { await N.storage.setData(INST, JSON.stringify({ id: myId, beat: Date.now() })); } catch { return false; }
+    await sleep(200 + Math.random() * 300);
+    inst = await readInst();
+  }
+  if (!inst || inst.id === myId) return false;
+  const key = REQ + myId;
+  try { await N.storage.setData(key, JSON.stringify({ paths, t: Date.now() })); } catch { return false; }
+  // περιμένει να το πάρει το ανοιχτό Papyros (σβήνει το αίτημα)
+  for (let waited = 0; waited < 8000; waited += 150) {
+    await sleep(150);
+    let keys = []; try { keys = await N.storage.getKeys(); } catch { }
+    if (!keys.includes(key)) return true;
+  }
+  try { await N.storage.removeData(key); } catch { }
+  return false;
+}
+async function toFront() {
+  try { if (await N.window.isMinimized()) await N.window.unminimize(); } catch { }
+  try { await N.window.show(); } catch { }
+  // τα Windows δεν αφήνουν πάντα ένα παράθυρο να έρθει μπροστά μόνο του: για λίγο «πάντα από πάνω»
+  try { await N.window.setAlwaysOnTop(true); await N.window.focus(); setTimeout(() => N.window.setAlwaysOnTop(false).catch(() => { }), 400); } catch { }
+}
+function listen(onPaths) {
+  let busy = false;
+  const tick = async () => {
+    if (busy) return; busy = true;
+    try {
+      const inst = await readInst();
+      if (alive(inst) && inst.id !== myId) return; // άλλο Papyros είναι το κύριο
+      await N.storage.setData(INST, JSON.stringify({ id: myId, beat: Date.now() }));
+      const keys = (await N.storage.getKeys()).filter(k => k.startsWith(REQ));
+      const paths = [];
+      for (const k of keys) {
+        try { const r = JSON.parse(await N.storage.getData(k)); await N.storage.removeData(k); paths.push(...(r.paths || [])); } catch { }
+      }
+      if (paths.length) { await toFront(); onPaths(paths); }
+    } catch { } finally { busy = false; }
+  };
+  tick(); setInterval(tick, 1000);
+}
+const argPaths = () => (window.NL_ARGS || []).slice(1).filter(a => !a.startsWith('--') && /\.(pdf|dxf|png|jpe?g|webp|bmp|gif)$/i.test(a));
+async function readFiles(paths) {
+  const files = [];
+  for (const a of paths) { try { files.push(await IO.readPath(a)); } catch { } }
+  return files;
+}
+
 export const Win = {
+  // onFiles: αρχεία στην εκκίνηση ή αργότερα (από άλλο Papyros που άνοιξε με PDF)
   async init({ onClose, onFiles }) {
     if (!isDesktop) return;
     N.init();
+    const args = argPaths();
+    if (args.length && await handoff(args)) { await N.app.exit(); return; }
     await kv.init();
     N.events.on('windowClose', () => onClose());
     // αρχεία από τη γραμμή εντολών (διπλό κλικ σε PDF)
-    const args = (window.NL_ARGS || []).slice(1).filter(a => !a.startsWith('--') && /\.(pdf|png|jpe?g|webp|bmp|gif)$/i.test(a));
-    if (args.length) {
-      const files = [];
-      for (const a of args) { try { files.push(await IO.readPath(a)); } catch { } }
-      if (files.length) onFiles(files);
-    }
+    if (args.length) { const files = await readFiles(args); if (files.length) onFiles(files); }
+    listen(async paths => { const files = await readFiles(paths); if (files.length) onFiles(files); });
   },
   setTitle(t) { if (isDesktop) N.window.setTitle(t).catch(() => { }); },
   exit() { if (isDesktop) N.app.exit(); else window.close(); },
