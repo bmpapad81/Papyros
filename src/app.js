@@ -344,8 +344,6 @@ async function save(asNew = false) {
   if (!S.pages.length) return false;
   finishEditing();
   let path = S.filePath;
-  // Android: αρχείο που ήρθε από άλλη εφαρμογή χωρίς δικαίωμα εγγραφής → αποθήκευση ως νέο αρχείο
-  if (__ANDROID__ && path && !IO.canWrite(path)) path = null;
   if (asNew || !path) {
     path = await IO.saveAs(S.fileName || 'έγγραφο.pdf', F_PDF);
     if (!path) return false;
@@ -354,11 +352,10 @@ async function save(asNew = false) {
   try {
     const bytes = await buildPdf();
     await IO.write(path, bytes);
-    if (isDesktop || __ANDROID__) {
+    if (isDesktop) {
       S.filePath = path;
-      S.fileName = __ANDROID__ ? IO.nameOf(path) : path.split(/[\\/]/).pop();
+      S.fileName = path.split(/[\\/]/).pop();
       addRecent(path, S.fileName);
-      if (__ANDROID__) { updateTitle(); renderTabs(); }
     }
     setDirty(false);
     toast(`Αποθηκεύτηκε (${fmtBytes(bytes.length)})`, 'ok');
@@ -440,7 +437,7 @@ async function exportImages() {
   });
   if (!opts) return;
   finishEditing();
-  const dir = (isDesktop || __ANDROID__) ? await IO.chooseFolder() : '';
+  const dir = isDesktop ? await IO.chooseFolder() : '';
   if (dir === null) return;
   const ids = new Set(selectedPageIds());
   const pages = opts.which === 'sel' ? S.pages.filter(p => ids.has(p.id)) : S.pages;
@@ -494,7 +491,7 @@ async function splitDialog() {
     }
   }
   if (!groups.length) { toast('Δεν δόθηκαν έγκυρα εύρη σελίδων', 'warn'); return; }
-  const dir = (isDesktop || __ANDROID__) ? await IO.chooseFolder() : '';
+  const dir = isDesktop ? await IO.chooseFolder() : '';
   if (dir === null) return;
   busy('Διαχωρισμός…');
   try {
@@ -1646,21 +1643,12 @@ function init() {
   if (kv.get('showSidebar') === '0') $('#app').classList.add('no-sidebar');
   applyLang(kv.get('lang') || 'el');
   if (S.pages.length) { showDoc(); emit('pages'); emit('doc'); applyFit(); } else showStart();
-  if (!__ANDROID__) setTimeout(() => loadSystemFonts().catch(() => { }), 4000);
+  setTimeout(() => loadSystemFonts().catch(() => { }), 4000);
   if (kv.get('reading')) setReading(kv.get('reading'));
   const orgTop = () => { const t = document.querySelector('.topbar'); if (t) document.documentElement.style.setProperty('--org-top', t.getBoundingClientRect().bottom + 'px'); };
   orgTop(); addEventListener('resize', orgTop);
-  if (__ANDROID__) {
-    // Android: κέλυφος για κινητό/tablet (src/mobile.js), χωρίς τα κομμάτια των Windows
-    import('./mobile.js').then(m => m.initMobile({
-      S, emit, on, cmd, setTool, openFiles, save, closeDoc, confirmDiscard, recent, addRecent, showStart, showDoc,
-      scrollToPage, setViewMode, setZoom, applyFit, finishEditing, setSelection, buildPdf, renderPdfPages,
-      applyTheme, applyAppearance, setReading, readAloud, isReading, tr, ico, TOOLS, ALL_TOOLS, APP_VERSION, baseName, modeOf,
-    })).catch(e => console.error(e));
-  } else {
-    setTimeout(() => firstRun().catch(() => { }), 900);
-    setTimeout(() => checkForUpdates({ beforeInstall: async () => !S.dirty || await confirmDiscard() }).catch(() => { }), 6000);
-  }
+  setTimeout(() => firstRun().catch(() => { }), 900);
+  setTimeout(() => checkForUpdates({ beforeInstall: async () => !S.dirty || await confirmDiscard() }).catch(() => { }), 6000);
   window.__papyros = { welcomeDialog, firstRun, ico, setIconStyle, ICON_STYLES, S, cmd, openFiles, insertFiles, buildPdf, setTool, save, toDocx, toText, rasterizePdf };
 }
 
@@ -1672,11 +1660,9 @@ document.addEventListener('contextmenu', e => {
 
 document.addEventListener('DOMContentLoaded', async () => {
   let pending = null, started = false;
-  // στο Android αρχεία μπορούν να έρθουν και αργότερα («Άνοιγμα με» ενώ τρέχει το Papyros)
-  // στα Windows κάθε αρχείο ανοίγει σε δική του καρτέλα (και όσα έρχονται αργότερα από άλλο Papyros)
-  const openAll = files => (__ANDROID__ ? openFiles(files) : openInTabs(files));
-  await Win.init({ onClose: () => cmd('confirm-close'), onFiles: files => { if (started) openAll(files); else pending = files; } }).catch(e => console.warn(e));
+  // κάθε αρχείο ανοίγει σε δική του καρτέλα (και όσα έρχονται αργότερα από άλλο Papyros)
+  await Win.init({ onClose: () => cmd('confirm-close'), onFiles: files => { if (started) openInTabs(files); else pending = files; } }).catch(e => console.warn(e));
   init();
   started = true;
-  if (pending) openAll(pending);
+  if (pending) openInTabs(pending);
 });

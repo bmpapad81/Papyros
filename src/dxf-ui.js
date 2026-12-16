@@ -1,5 +1,5 @@
 // Οθόνες για τα σχέδια DXF: «Εικόνα σε DXF» και «PDF σε DXF».
-// Ίδιες σε υπολογιστή (παράθυρο) και κινητό (πλήρης οθόνη, με «Πίσω»).
+// Παράθυρο με Ακύρωση και Escape· σε στενό παράθυρο γεμίζει όλη την οθόνη, με «Πίσω».
 import { loadRaster, traceImage, traceToDxf, entsSvgPath, entsCount, entsBox, pdfPageVectors, vectorsToDxf, looksLikeMap } from './dxf.js';
 
 const SVG = {
@@ -91,7 +91,7 @@ html[data-theme="dark"] .dxd-q.good{background:#183A2A;color:#9BE3BC} html[data-
 let cssDone = false;
 function css() { if (cssDone) return; cssDone = true; const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); }
 
-// παράθυρο με «Πίσω» (κινητό) και Escape (υπολογιστής)
+// παράθυρο με Escape (και «Πίσω» σε στενό παράθυρο)
 function shell(env, { title, sub, body, side, foot }) {
   css();
   const back = document.createElement('div');
