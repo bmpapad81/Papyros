@@ -945,15 +945,7 @@ const MENUS = [
     sub('Περικοπή', [['Περικοπή σελίδων…', 'crop-dialog'], ['Περικοπή με το ποντίκι', 'tool:crop', 'K'], ['Αφαίρεση περικοπής', 'clear-crop']]),
     sub('Αρίθμηση και σήμανση', [['Αριθμοί σελίδων…', 'page-numbers'], ['Κεφαλίδα και υποσέλιδο…', 'header-footer'], ['Υδατογράφημα…', 'watermark'], ['Φόντο σελίδων…', 'background'], ['Αρίθμηση Bates…', 'bates']]),
   ]],
-  ['Εργαλεία', [
-    ['Όλα τα εργαλεία…', 'all-tools'], null,
-    sub('Επεξεργασία & οργάνωση', [['Μείωση μεγέθους (συμπίεση)…', 'compress'], ['Σύγκριση με άλλο PDF…', 'compare'], null, ['Πολλές σελίδες ανά φύλλο…', 'nup'], ['Φυλλάδιο…', 'booklet']]),
-    sub('Μετατροπή', [['Εξαγωγή σε Word (.docx)…', 'export-word'], ['Εξαγωγή σε Excel (.xlsx)…', 'export-excel'], ['Εξαγωγή σε PowerPoint (.pptx)…', 'export-pptx'], ['Εξαγωγή σε εικόνες…', 'export-images'], ['Εξαγωγή κειμένου (.txt)…', 'export-text'], null, ['Αναγνώριση κειμένου (OCR)…', 'ocr']]),
-    sub('Σχέδια CAD (DXF)', [['Εικόνα σε DXF (σχέδιο CAD)…', 'image-to-dxf'], ['PDF σε DXF…', 'pdf-to-dxf'], ['DXF σε PDF (άνοιγμα σχεδίου)…', 'dxf-to-pdf']]),
-    sub('Φόρμες & υπογραφές', [['Προετοιμασία φόρμας (πεδίο)', 'tool:field', 'F'], ['Αυτόματος εντοπισμός πεδίων', 'detect-fields'], null, ['Υπογραφή', 'tool:sign', 'S'], ['Σφραγίδες', 'tool:stamp']]),
-    sub('Μετρήσεις & σχόλια', [['Μέτρηση απόστασης', 'tool:measure', 'Y'], ['Μέτρηση περιμέτρου', 'tool:perimeter'], ['Μέτρηση εμβαδού', 'tool:area'], null, ['Σύνοψη σχολίων…', 'comments-summary']]),
-    sub('Ασφάλεια', [['Προστασία με κωδικό…', 'security'], ['Αφαίρεση κωδικού', 'remove-password'], null, ['Μαύρισμα (redaction)', 'tool:redact', 'X'], ['Βρες και μαύρισε…', 'search-redact'], ['Αφαίρεση κρυφών στοιχείων', 'sanitize']]),
-  ]],
+  ['Εργαλεία', []], // γεμίζει από το ALL_TOOLS (βλ. toolsMenu), για να υπάρχουν πάντα όλα τα εργαλεία
   ['Ρυθμίσεις', [
     ['Εμφάνιση…', 'appearance'], ['Στυλ εικονιδίων…', 'icon-styles'],
     sub('Θέμα', [['Φωτεινό', 'theme:light'], ['Σκοτεινό', 'theme:dark'], ['Όπως τα Windows', 'theme:system']]),
@@ -1033,6 +1025,45 @@ const ALL_TOOLS = [
     ['Ιδιότητες εγγράφου', 'Info', 'properties', 'Τίτλος, συγγραφέας, γραμματοσειρές'],
   ]],
 ];
+
+// ---------- Μενού «Εργαλεία»: όλα τα εργαλεία του «Όλα τα εργαλεία», σε ομάδες ----------
+// Οι ομάδες ορίζουν μόνο τη σειρά· τα ονόματα έρχονται από το ALL_TOOLS / TOOLS.
+// Ό,τι υπάρχει στο ALL_TOOLS και δεν μπήκε σε ομάδα, μπαίνει αυτόματα στο «Άλλα εργαλεία».
+const TOOL_MENU_GROUPS = [
+  ['Σελίδες', ['organize', 'combine', 'insert-file', 'extract', 'split', 'replace-pages', null, 'crop-dialog', 'insert-blank', 'rotate-right']],
+  ['Κείμενο και εικόνες', ['tool:edittext', 'tool:editimg', 'tool:text', 'tool:image', 'tool:whiteout', null, 'tool:gap', 'tool:pagebreak', null, 'tool:link', 'autolink']],
+  ['Αρίθμηση και σήμανση', ['page-numbers', 'header-footer', 'watermark', 'bates', 'background']],
+  null,
+  ['Δημιουργία PDF', ['scan-photos', 'images-to-pdf']],
+  ['Μετατροπή από PDF', ['export-word', 'export-excel', 'export-pptx', 'export-images', 'export-text', null, 'ocr']],
+  ['Σχέδια CAD (DXF)', ['image-to-dxf', 'pdf-to-dxf', 'dxf-to-pdf']],
+  ['Μέγεθος και εκτύπωση', ['compress', 'nup', 'booklet']],
+  null,
+  ['Φόρμες & υπογραφές', ['tool:field', 'detect-fields', 'forms', null, 'tool:sign', 'tool:stamp']],
+  ['Σχόλια και σχέδια', ['tool:note', 'tool:highlight', 'tool:underline', 'tool:strike', 'tool:ink', null, 'tool:rect', 'tool:ellipse', 'tool:line', 'tool:arrow', null, 'comments', 'comments-summary']],
+  ['Μετρήσεις και έλεγχος', ['tool:measure', 'tool:perimeter', 'tool:area', null, 'compare', 'tool:snapshot', 'tool:loupe']],
+  ['Ασφάλεια', ['security', 'remove-password', null, 'tool:redact', 'search-redact', 'sanitize']],
+  null,
+  ['Προβολή και ανάγνωση', ['present', 'read-aloud', null, 'bookmarks', 'attachments', 'layers', null, 'reading-colors', 'grid', 'rotate-view', null, 'properties']],
+];
+function toolsMenu() {
+  const names = new Map();
+  for (const [, items] of ALL_TOOLS) for (const [label, , c] of items) names.set(c, label);
+  const keyOf = c => { const t = c.startsWith('tool:') && TOOLS.find(t => 'tool:' + t.id === c); return t?.key ? t.key.toUpperCase() : ''; };
+  // πιο καθαρά ονόματα για το μενού (στο «Όλα τα εργαλεία» το ορθογώνιο λέγεται «Σχήματα»)
+  const MENU_LABEL = { 'tool:rect': 'Ορθογώνιο', 'tool:line': 'Γραμμή', 'tool:ink': 'Ελεύθερο σχέδιο' };
+  const labelOf = c => MENU_LABEL[c] || names.get(c) || (() => { const t = TOOLS.find(t => 'tool:' + t.id === c); return t ? (t.short || t.cshort || t.label) : c; })();
+  const used = new Set();
+  const out = [['Όλα τα εργαλεία…', 'all-tools'], null];
+  for (const g of TOOL_MENU_GROUPS) {
+    if (!g) { out.push(null); continue; }
+    out.push(sub(g[0], g[1].map(c => { if (!c) return null; used.add(c); const k = keyOf(c); return k ? [labelOf(c), c, k] : [labelOf(c), c]; })));
+  }
+  const rest = [...names.keys()].filter(c => !used.has(c));
+  if (rest.length) out.push(null, sub('Άλλα εργαλεία', rest.map(c => [names.get(c), c])));
+  return out;
+}
+MENUS.find(m => m[0] === 'Εργαλεία')[1] = toolsMenu();
 
 function buildMenubar() {
   const bar = $('#menubar');
