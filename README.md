@@ -4,7 +4,7 @@
 <p align="center"><b>Διάβασε, σχολίασε, υπόγραψε και επεξεργάσου τα PDF σου.</b><br>
 Δωρεάν πρόγραμμα για Windows 10 / 11. Όλη η δουλειά γίνεται στον υπολογιστή σου: τα έγγραφα δεν ανεβαίνουν πουθενά.</p>
 
-<p align="center"><a href="../../releases/latest"><b>⬇ Λήψη της τελευταίας έκδοσης</b></a> · Έκδοση 1.8.5 · Όλα τα εργαλεία οργανωμένα στο μενού</p>
+<p align="center"><a href="../../releases/latest"><b>⬇ Λήψη της τελευταίας έκδοσης</b></a> · Έκδοση 1.8.6 · Όλα τα εργαλεία οργανωμένα στο μενού</p>
 <p align="center">Για κινητό και tablet: <a href="https://github.com/bmpapad81/papyros-android"><b>Papyros για Android</b></a></p>
 
 ---
@@ -19,7 +19,7 @@
 - **Σχέδια CAD (DXF):** εικόνα, σάρωση σχεδίου ή χάρτης σε DXF, PDF σε DXF σε πραγματική κλίμακα, άνοιγμα αρχείων DXF. Το DXF ανοίγει σε AutoCAD, LibreCAD, BricsCAD και DraftSight
 - **Φόρμες και ασφάλεια:** συμπλήρωση, αυτόματη αναγνώριση πεδίων, αρχεία με κωδικό, συμπίεση
 
-## Τι νέο έχει η έκδοση 1.8.5
+## Τι νέο έχει η έκδοση 1.8.6
 - **Άνοιγμα στο χρώμα σου:** χωρίς άσπρο παράθυρο στην αρχή, ούτε δεύτερο παράθυρο όταν ανοίγεις PDF ενώ το Papyros τρέχει.
 
 ## Τι νέο έχει η έκδοση 1.8.4
@@ -81,7 +81,7 @@ bmpapad81@gmail.com. Για θέματα ασφαλείας δες το [SECURIT
 ---
 
 ### English
-**Papyros** is a free PDF reader and editor for Windows 10/11: read, annotate, sign, edit text and images, organize pages, convert to Word, Excel or PowerPoint, and turn images, maps or PDFs into CAD drawings (DXF) and open DXF files. Latest version: 1.8.5. Everything runs on your computer; your documents are never uploaded. Download the installer from [Releases](../../releases/latest). If SmartScreen warns about an unrecognized app, choose *More info → Run anyway*. Updates are signed (Ed25519) and are installed only after you confirm. For phones and tablets, see [Papyros for Android](https://github.com/bmpapad81/papyros-android). Free to use, all rights reserved, © 2026 Babis-Marios Papadopoulos (bmousis), bmpapad81@gmail.com.
+**Papyros** is a free PDF reader and editor for Windows 10/11: read, annotate, sign, edit text and images, organize pages, convert to Word, Excel or PowerPoint, and turn images, maps or PDFs into CAD drawings (DXF) and open DXF files. Latest version: 1.8.6. Everything runs on your computer; your documents are never uploaded. Download the installer from [Releases](../../releases/latest). If SmartScreen warns about an unrecognized app, choose *More info → Run anyway*. Updates are signed (Ed25519) and are installed only after you confirm. For phones and tablets, see [Papyros for Android](https://github.com/bmpapad81/papyros-android). Free to use, all rights reserved, © 2026 Babis-Marios Papadopoulos (bmousis), bmpapad81@gmail.com.
 
 <details><summary>Για προγραμματιστές</summary>
 
