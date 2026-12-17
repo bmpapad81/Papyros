@@ -151,13 +151,27 @@ async function readFiles(paths) {
   return files;
 }
 
+// Το παράθυρο ξεκινά κρυφό (neutralino.config.json: "hidden") και εμφανίζεται μόλις έχει
+// εφαρμοστεί το θέμα (φωτεινό/σκοτεινό), ώστε να μη φαίνεται άσπρο πριν το σκοτεινό.
+// Δίχτυ ασφαλείας: όταν ξέρουμε ότι αυτό το Papyros μένει ανοιχτό, εμφανίζεται σε κάθε περίπτωση μετά από 3 δευτ.
+let shown = false;
+async function showWindow() {
+  if (!isDesktop || shown) return;
+  shown = true;
+  try { await N.window.maximize(); } catch { }
+  try { await N.window.show(); } catch { }
+  try { if (!(await N.window.isMaximized())) await N.window.maximize(); } catch { }
+}
+
 export const Win = {
+  show: showWindow,
   // onFiles: αρχεία στην εκκίνηση ή αργότερα (από άλλο Papyros που άνοιξε με PDF)
   async init({ onClose, onFiles }) {
     if (!isDesktop) return;
     N.init();
     const args = argPaths();
-    if (args.length && await handoff(args)) { await N.app.exit(); return; }
+    if (args.length && await handoff(args)) { shown = true; await N.app.exit(); return; }
+    setTimeout(showWindow, 3000);
     await kv.init();
     N.events.on('windowClose', () => onClose());
     // αρχεία από τη γραμμή εντολών (διπλό κλικ σε PDF)

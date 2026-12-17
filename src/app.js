@@ -1026,42 +1026,13 @@ const ALL_TOOLS = [
   ]],
 ];
 
-// ---------- Μενού «Εργαλεία»: όλα τα εργαλεία του «Όλα τα εργαλεία», σε ομάδες ----------
-// Οι ομάδες ορίζουν μόνο τη σειρά· τα ονόματα έρχονται από το ALL_TOOLS / TOOLS.
-// Ό,τι υπάρχει στο ALL_TOOLS και δεν μπήκε σε ομάδα, μπαίνει αυτόματα στο «Άλλα εργαλεία».
-const TOOL_MENU_GROUPS = [
-  ['Σελίδες', ['organize', 'combine', 'insert-file', 'extract', 'split', 'replace-pages', null, 'crop-dialog', 'insert-blank', 'rotate-right']],
-  ['Κείμενο και εικόνες', ['tool:edittext', 'tool:editimg', 'tool:text', 'tool:image', 'tool:whiteout', null, 'tool:gap', 'tool:pagebreak', null, 'tool:link', 'autolink']],
-  ['Αρίθμηση και σήμανση', ['page-numbers', 'header-footer', 'watermark', 'bates', 'background']],
-  null,
-  ['Δημιουργία PDF', ['scan-photos', 'images-to-pdf']],
-  ['Μετατροπή από PDF', ['export-word', 'export-excel', 'export-pptx', 'export-images', 'export-text', null, 'ocr']],
-  ['Σχέδια CAD (DXF)', ['image-to-dxf', 'pdf-to-dxf', 'dxf-to-pdf']],
-  ['Μέγεθος και εκτύπωση', ['compress', 'nup', 'booklet']],
-  null,
-  ['Φόρμες & υπογραφές', ['tool:field', 'detect-fields', 'forms', null, 'tool:sign', 'tool:stamp']],
-  ['Σχόλια και σχέδια', ['tool:note', 'tool:highlight', 'tool:underline', 'tool:strike', 'tool:ink', null, 'tool:rect', 'tool:ellipse', 'tool:line', 'tool:arrow', null, 'comments', 'comments-summary']],
-  ['Μετρήσεις και έλεγχος', ['tool:measure', 'tool:perimeter', 'tool:area', null, 'compare', 'tool:snapshot', 'tool:loupe']],
-  ['Ασφάλεια', ['security', 'remove-password', null, 'tool:redact', 'search-redact', 'sanitize']],
-  null,
-  ['Προβολή και ανάγνωση', ['present', 'read-aloud', null, 'bookmarks', 'attachments', 'layers', null, 'reading-colors', 'grid', 'rotate-view', null, 'properties']],
-];
+// ---------- Μενού «Εργαλεία»: ακριβώς ό,τι έχει το «Όλα τα εργαλεία» ----------
+// Ίδιες κατηγορίες, ίδια εργαλεία, ίδια σειρά, ίδια ονόματα: φτιάχνεται από το ALL_TOOLS,
+// οπότε ό,τι προστεθεί εκεί εμφανίζεται αυτόματα και στο μενού. Δίπλα, η συντόμευση του εργαλείου.
 function toolsMenu() {
-  const names = new Map();
-  for (const [, items] of ALL_TOOLS) for (const [label, , c] of items) names.set(c, label);
   const keyOf = c => { const t = c.startsWith('tool:') && TOOLS.find(t => 'tool:' + t.id === c); return t?.key ? t.key.toUpperCase() : ''; };
-  // πιο καθαρά ονόματα για το μενού (στο «Όλα τα εργαλεία» το ορθογώνιο λέγεται «Σχήματα»)
-  const MENU_LABEL = { 'tool:rect': 'Ορθογώνιο', 'tool:line': 'Γραμμή', 'tool:ink': 'Ελεύθερο σχέδιο' };
-  const labelOf = c => MENU_LABEL[c] || names.get(c) || (() => { const t = TOOLS.find(t => 'tool:' + t.id === c); return t ? (t.short || t.cshort || t.label) : c; })();
-  const used = new Set();
-  const out = [['Όλα τα εργαλεία…', 'all-tools'], null];
-  for (const g of TOOL_MENU_GROUPS) {
-    if (!g) { out.push(null); continue; }
-    out.push(sub(g[0], g[1].map(c => { if (!c) return null; used.add(c); const k = keyOf(c); return k ? [labelOf(c), c, k] : [labelOf(c), c]; })));
-  }
-  const rest = [...names.keys()].filter(c => !used.has(c));
-  if (rest.length) out.push(null, sub('Άλλα εργαλεία', rest.map(c => [names.get(c), c])));
-  return out;
+  return [['Όλα τα εργαλεία…', 'all-tools'], null,
+    ...ALL_TOOLS.map(([cat, items]) => sub(cat, items.map(([label, , c]) => { const k = keyOf(c); return k ? [label, c, k] : [label, c]; })))];
 }
 MENUS.find(m => m[0] === 'Εργαλεία')[1] = toolsMenu();
 
@@ -1693,7 +1664,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let pending = null, started = false;
   // κάθε αρχείο ανοίγει σε δική του καρτέλα (και όσα έρχονται αργότερα από άλλο Papyros)
   await Win.init({ onClose: () => cmd('confirm-close'), onFiles: files => { if (started) openInTabs(files); else pending = files; } }).catch(e => console.warn(e));
-  init();
+  try { init(); } finally { Win.show(); } // το θέμα έχει εφαρμοστεί: τώρα φαίνεται το παράθυρο
   started = true;
   if (pending) openInTabs(pending);
 });
