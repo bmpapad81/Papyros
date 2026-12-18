@@ -11,7 +11,7 @@ import {
   copySelected, pasteClipboard, finishEditing, isEditingText, focusEditor, redrawPage, runSearch, gotoSearch,
   clearSearch, setPending, refreshEditor, setViewMode, navigate, selectedAnns, moveSelectedBy, cancelDraft, finishDraft, clipboardPayload, pasteExternal, viewOf,
 } from './viewer.js';
-import { initSidebar, rotatePages, deletePages, duplicatePages, moveSelected, selectedPageIds, markSelected } from './sidebar.js';
+import { initSidebar, rotatePages, deletePages, duplicatePages, moveSelected, selectedPageIds, markSelected, setThumbWidth, SIDEBAR_W } from './sidebar.js';
 import { buildPdf, COMPRESS_LEVELS, rasterizePdf, renderPdfPages, toDocx, toText } from './save.js';
 import { toast, modal, confirmBox, askPassword, busy, signatureDialog, stampDialog, fileToDataUrl, loadImg } from './dialogs.js';
 import {
@@ -632,6 +632,24 @@ function buildToolbar() {
   document.querySelectorAll('.side-tab').forEach(b => { b.innerHTML = ico(b.dataset.ico, 18); });
   set('#search-prev', 'ChevronUp', 18); set('#search-next', 'ChevronDown', 18); set('#search-close', 'X', 16);
   buildModebar();
+  fitToolbar();
+  if (!fitToolbar.ro) { fitToolbar.ro = new ResizeObserver(() => requestAnimationFrame(fitToolbar)); fitToolbar.ro.observe($('.topbar')); }
+}
+
+// Η γραμμή εργαλείων προσαρμόζεται στο πλάτος του παραθύρου, χωρίς να πέφτουν κουμπιά το ένα πάνω στο άλλο:
+// 0) κρύβονται οι λέξεις Άνοιγμα / Αποθήκευση / Εκτύπωση (τα εικονίδια τα ξέρουν όλοι)
+// 1) κρύβονται οι λέξεις στη μέση (Επιλογή, Χέρι, Σχόλια, Υπογραφή)· μένουν τα εικονίδια, με το όνομα όταν περνά το ποντίκι
+// 1k) κρύβονται και τα «Επεξεργασία PDF» / «Όλα τα εργαλεία»
+// 2) κρύβονται τα βελάκια σελίδας και τα +/− του ζουμ (μένουν το πεδίο σελίδας και η τιμή ζουμ)
+// 3) κρύβεται το «Χέρι» (υπάρχει με το H και το πλήκτρο διαστήματος)
+// 4) κρύβονται η αναζήτηση και το θέμα (υπάρχουν στα μενού και με Ctrl+F)
+const TB_FIT = ['tb-c0', 'tb-c1', 'tb-c1k', 'tb-c2', 'tb-c3', 'tb-c4'];
+function fitToolbar() {
+  const bar = $('.topbar'), tools = $('#tools');
+  if (!bar || !tools) return;
+  const over = () => bar.scrollWidth > bar.clientWidth + 1 || tools.scrollWidth > tools.clientWidth + 1;
+  bar.classList.remove(...TB_FIT);
+  for (const c of TB_FIT) { if (!over()) break; bar.classList.add(c); }
 }
 
 // Δεύτερη γραμμή: εργαλεία της λειτουργίας (Επεξεργασία PDF ή Σχόλια) + ιδιότητες
@@ -1137,15 +1155,62 @@ function showDoc() {
   $('#workspace').classList.remove('hidden');
   updateTitle();
 }
-function renderRecent() {
+// Πρόσφατα στην αρχική οθόνη: «Καθαρισμός» όλης της λίστας (με επιβεβαίωση) και «×» ανά αρχείο.
+// Αφαιρείται μόνο η εγγραφή από τη λίστα· το αρχείο στον υπολογιστή δεν αγγίζεται.
+function renderRecent(confirming = false) {
   const el = $('#recent');
   const r = isDesktop ? recent() : [];
-  el.innerHTML = r.length ? '<h3>Πρόσφατα αρχεία</h3>' + r.map((x, i) => `<button class="recent-item" data-i="${i}" title="${escapeXml(x.path)}">${ico('FileText', 16)}<span>${escapeXml(x.name)}</span><small>${escapeXml(x.path)}</small></button>`).join('') : '';
+  if (!r.length) { el.innerHTML = ''; return; }
+  const head = confirming
+    ? `<div class="recent-head"><h3>${tr('Πρόσφατα αρχεία')}</h3><div class="recent-confirm"><span>${tr('Να καθαριστεί όλη η λίστα;')}</span><button class="rc-yes" data-clear-yes>${tr('Καθαρισμός')}</button><button class="rc-no" data-clear-no>${tr('Άκυρο')}</button></div></div>`
+    : `<div class="recent-head"><h3>${tr('Πρόσφατα αρχεία')}</h3><button class="recent-clear" data-clear title="${tr('Αφαιρεί τα αρχεία από τη λίστα. Τα αρχεία δεν σβήνονται από τον υπολογιστή.')}">${ico('Trash2', 14)}<span>${tr('Καθαρισμός')}</span></button></div>`;
+  el.innerHTML = head + r.map((x, i) => `<div class="recent-row"><button class="recent-item" data-i="${i}" title="${escapeXml(x.path)}">${ico('FileText', 16)}<span>${escapeXml(x.name)}</span><small>${escapeXml(x.path)}</small></button><button class="recent-x" data-x="${i}" title="${tr('Αφαίρεση από τη λίστα')}" aria-label="${tr('Αφαίρεση από τη λίστα')}">×</button></div>`).join('');
   el.querySelectorAll('.recent-item').forEach(b => b.addEventListener('click', async () => {
     const it = r[+b.dataset.i];
     try { const f = await IO.readPath(it.path); await openInTabs([f]); }
     catch { toast('Το αρχείο δεν βρέθηκε', 'error'); kv.setJSON('recent', recent().filter(x => x.path !== it.path)); renderRecent(); }
   }));
+  el.querySelectorAll('.recent-x').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const it = r[+b.dataset.x];
+    kv.setJSON('recent', recent().filter(x => x.path !== it.path));
+    renderRecent();
+  }));
+  el.querySelector('[data-clear]')?.addEventListener('click', () => renderRecent(true));
+  el.querySelector('[data-clear-no]')?.addEventListener('click', () => renderRecent());
+  el.querySelector('[data-clear-yes]')?.addEventListener('click', () => { kv.setJSON('recent', []); renderRecent(); toast(tr('Η λίστα με τα πρόσφατα καθαρίστηκε'), 'info'); });
+}
+// Λαβή στο δεξί άκρο της πλαϊνής στήλης: σύρσιμο για πλάτος, διπλό κλικ για το αρχικό.
+// Το πλάτος αποθηκεύεται· οι μικρογραφίες μεγαλώνουν/μικραίνουν μαζί με τη στήλη.
+function initSidebarResize() {
+  const side = $('.sidebar');
+  const grip = document.createElement('div');
+  grip.className = 'side-resizer';
+  grip.title = tr('Σύρε για να αλλάξεις πλάτος · διπλό κλικ για το αρχικό');
+  side.appendChild(grip);
+  const clamp = w => Math.max(SIDEBAR_W.min, Math.min(SIDEBAR_W.max, Math.round(w)));
+  const apply = (w, thumbs) => { side.style.width = w + 'px'; if (thumbs) setThumbWidth(w); };
+  apply(clamp(+kv.get('sidebarW', SIDEBAR_W.def) || SIDEBAR_W.def), true);
+  let start = null;
+  grip.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    start = { x: e.clientX, w: side.getBoundingClientRect().width };
+    grip.setPointerCapture(e.pointerId);
+    document.body.classList.add('side-resizing');
+  });
+  grip.addEventListener('pointermove', e => { if (start) apply(clamp(start.w + e.clientX - start.x), false); });
+  const end = () => {
+    if (!start) return;
+    start = null;
+    document.body.classList.remove('side-resizing');
+    const w = clamp(side.getBoundingClientRect().width);
+    kv.set('sidebarW', String(w));
+    setThumbWidth(w);
+  };
+  grip.addEventListener('pointerup', end);
+  grip.addEventListener('pointercancel', end);
+  grip.addEventListener('dblclick', () => { apply(SIDEBAR_W.def, true); kv.set('sidebarW', String(SIDEBAR_W.def)); });
 }
 function updateTitle() {
   const t = (S.fileName ? (S.dirty ? '● ' : '') + S.fileName + ' — ' : '') + 'Papyros';
@@ -1572,6 +1637,7 @@ function init() {
   // φόρτωση των ενσωματωμένων γραμματοσειρών από την αρχή, ώστε οι μετρήσεις κειμένου να είναι σωστές
   try { for (const f of ['PapyrosSans', 'PapyrosSerif', 'PapyrosMono']) for (const st of ['', 'bold ', 'italic ', 'bold italic ']) document.fonts.load(`${st}16px "${f}"`, 'Aα').catch(() => { }); } catch { }
   initSidebar({ thumbs: $('#thumbs'), outline: $('#outline'), forms: $('#forms'), comments: $('#comments'), attachments: $('#attachments'), io: IO });
+  initSidebarResize();
   wireProps();
   // όταν εμφανίζεται/κρύβεται η γραμμή εργαλείων ή ιδιοτήτων, η σελίδα μένει ακίνητη στην οθόνη
   {

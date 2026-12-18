@@ -7,7 +7,15 @@ import { PDFDocument, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDF
 
 let thumbsEl, outlineEl, formsEl, commentsEl, attachEl, ioRef, thumbObserver;
 const thumbCache = new Map(); // key -> dataURL
-const THUMB_W = 132;
+// πλάτος μικρογραφίας: ακολουθεί το πλάτος της στήλης (η στήλη αλλάζει πλάτος με τη λαβή στο δεξί άκρο)
+let THUMB_W = 132;
+export const SIDEBAR_W = { def: 214, min: 170, max: 520 };
+export function setThumbWidth(sidebarWidth) {
+  const w = Math.round(Math.max(96, Math.min(440, sidebarWidth - 82)));
+  if (w === THUMB_W) return;
+  THUMB_W = w;
+  if (S.pages?.length) renderThumbs();
+}
 
 export function initSidebar({ thumbs, outline, forms, comments, attachments, io }) {
   thumbsEl = thumbs; outlineEl = outline; formsEl = forms; commentsEl = comments; attachEl = attachments; ioRef = io;
@@ -22,7 +30,7 @@ export function initSidebar({ thumbs, outline, forms, comments, attachments, io 
   thumbsEl.addEventListener('keydown', onThumbKey);
 }
 
-function thumbKey(p) { const c = p.crop; return `${S.sources[p.src].key}:${p.idx}${c ? ':' + [c.x1, c.y1, c.x2, c.y2].join(',') : ''}`; }
+function thumbKey(p) { const c = p.crop; return `${S.sources[p.src].key}:${p.idx}${c ? ':' + [c.x1, c.y1, c.x2, c.y2].join(',') : ''}@${THUMB_W}`; }
 
 function renderThumbs() {
   thumbObserver.disconnect();
